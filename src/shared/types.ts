@@ -1,0 +1,194 @@
+export interface DirEntry {
+  name: string
+  path: string
+  dir: boolean
+}
+
+export type Encoding = 'utf8' | 'utf8bom' | 'utf16le' | 'utf16be' | 'windows1252'
+
+export type FileContent =
+  | { kind: 'text'; text: string; encoding: Encoding; mtime: number; size: number }
+  | { kind: 'image'; dataUrl: string; size: number }
+  | { kind: 'binary'; size: number }
+
+export type WriteResult = { status: 'ok'; mtime: number; encoding: Encoding } | { status: 'conflict' }
+
+export interface SearchOptions {
+  query: string
+  regex: boolean
+  caseSensitive: boolean
+  wholeWord: boolean
+  include: string
+  exclude: string
+}
+
+export interface SearchMatch {
+  line: number
+  col: number
+  endCol: number
+  preview: string
+  hlStart: number
+  hlEnd: number
+}
+
+export interface SearchResult {
+  files: { path: string; rel: string; matches: SearchMatch[] }[]
+  total: number
+  truncated: boolean
+  cancelled: boolean
+}
+
+export interface GitChange {
+  /** Caminho absoluto no disco. */
+  path: string
+  /** Caminho relativo à raiz do repositório, com "/". */
+  rel: string
+  /** Nome anterior, quando o arquivo foi renomeado. */
+  from?: string
+  /** M, A, D, R, U (não rastreado) ou C (conflito). */
+  status: string
+}
+
+export interface GitStatus {
+  repo: string
+  branch: string
+  upstream: string | null
+  ahead: number
+  behind: number
+  hasCommits: boolean
+  staged: GitChange[]
+  changes: GitChange[]
+}
+
+export interface Settings {
+  'workbench.theme': 'luma-dark' | 'luma-light'
+  'workbench.restoreSession': boolean
+  'editor.fontSize': number
+  'editor.fontFamily': string
+  'editor.fontLigatures': boolean
+  'editor.lineHeight': number
+  'editor.tabSize': number
+  'editor.insertSpaces': boolean
+  'editor.wordWrap': boolean
+  'editor.minimap': boolean
+  'editor.stickyScroll': boolean
+  'editor.formatOnSave': boolean
+  'files.autoSave': boolean
+  'terminal.shell': string
+  'terminal.fontSize': number
+}
+
+export const defaultSettings: Settings = {
+  'workbench.theme': 'luma-dark',
+  'workbench.restoreSession': true,
+  'editor.fontSize': 14,
+  'editor.fontFamily': "'JetBrains Mono', Consolas, monospace",
+  'editor.fontLigatures': false,
+  'editor.lineHeight': 1.6,
+  'editor.tabSize': 2,
+  'editor.insertSpaces': true,
+  'editor.wordWrap': false,
+  'editor.minimap': true,
+  'editor.stickyScroll': true,
+  'editor.formatOnSave': false,
+  'files.autoSave': false,
+  'terminal.shell': '',
+  'terminal.fontSize': 13
+}
+
+export interface FsChange {
+  changes: { path: string; type: 'created' | 'changed' | 'deleted' }[]
+  /** Mudanças demais para listar: recarregue tudo. */
+  overflow: boolean
+  git: boolean
+}
+
+export type LanguageServerId = 'typescript' | 'python'
+
+/** Mensagem JSON-RPC, sem o campo "jsonrpc". */
+export interface LspMessage {
+  id?: number | string | null
+  method?: string
+  params?: unknown
+  result?: unknown
+  error?: { code: number; message: string }
+}
+
+export interface InitialState {
+  folder: string | null
+  files: string[]
+  recent: string[]
+  settings: Settings
+  settingsPath: string
+  platform: string
+  version: string
+}
+
+/** Chamadas renderer → main. O preload e o main implementam exatamente este contrato. */
+export interface Requests {
+  'app:init': () => InitialState
+  'app:openFolder': (path: string) => string
+  'app:closeFolder': () => void
+  'app:newWindow': () => void
+  'app:recent': () => string[]
+  'app:closeWindow': () => void
+  'app:confirmClose': () => void
+  'app:devtools': () => void
+  'dialog:folder': () => string | null
+  'dialog:file': () => string | null
+  'dialog:save': (defaultPath: string) => string | null
+  'dialog:confirm': (message: string, detail: string, buttons: string[]) => number
+  'fs:readDir': (path: string) => DirEntry[]
+  'fs:read': (path: string) => FileContent
+  'fs:write': (path: string, text: string, encoding: Encoding, expectedMtime: number | null) => WriteResult
+  'fs:mtime': (path: string) => number | null
+  'fs:create': (path: string, dir: boolean) => void
+  'fs:rename': (from: string, to: string) => void
+  'fs:trash': (path: string) => void
+  'fs:reveal': (path: string) => void
+  'fs:listFiles': () => string[]
+  'search:run': (options: SearchOptions) => SearchResult
+  'search:cancel': () => void
+  'git:status': () => GitStatus | null
+  'git:init': () => void
+  'git:stage': (rels: string[]) => void
+  'git:unstage': (rels: string[]) => void
+  'git:discard': (changes: GitChange[]) => void
+  'git:commit': (message: string) => void
+  'git:show': (rel: string, staged: boolean) => string
+  'git:branches': () => string[]
+  'git:checkout': (branch: string, create: boolean) => void
+  'git:push': () => void
+  'git:pull': () => void
+  'settings:set': (patch: Partial<Settings>) => Settings
+  'settings:ensure': () => string
+  'term:create': (cols: number, rows: number) => { id: number; title: string }
+  'term:write': (id: number, data: string) => void
+  'term:resize': (id: number, cols: number, rows: number) => void
+  'term:kill': (id: number) => void
+  'lsp:start': (server: LanguageServerId) => number
+  'lsp:send': (id: number, message: LspMessage) => void
+  'lsp:stop': (id: number) => void
+}
+
+/** Avisos main → renderer. */
+export interface Events {
+  'fs:changed': FsChange
+  'settings:changed': Settings
+  'settings:invalid': string
+  'term:data': { id: number; data: string }
+  'term:exit': { id: number; code: number }
+  'lsp:message': { id: number; message: LspMessage }
+  'lsp:exit': number
+  'app:closeRequest': null
+  'app:openFiles': string[]
+  'app:focus': null
+}
+
+export interface LumaApi {
+  invoke<K extends keyof Requests>(
+    channel: K,
+    ...args: Parameters<Requests[K]>
+  ): Promise<ReturnType<Requests[K]>>
+  on<K extends keyof Events>(channel: K, listener: (payload: Events[K]) => void): () => void
+}

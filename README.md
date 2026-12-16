@@ -1,0 +1,38 @@
+# CodeLuma
+
+Editor e leitor de código para desktop, feito com Electron, TypeScript, React e Monaco.
+
+## Comandos
+
+| Comando | O que faz |
+| --- | --- |
+| `npm install` | Instala as dependências |
+| `npm run dev` | Abre o app com recarga automática da interface |
+| `npm test` | Compila e testa o app de verdade, ponta a ponta |
+| `npm run dist` | Gera o instalador do Windows em `dist/` |
+
+Para testar a versão empacotada, defina `CODELUMA_EXE` com o caminho de `dist/win-unpacked/CodeLuma.exe`
+e rode `node --test tests/app.test.mjs`. Com `SHOTS=<pasta>`, os testes salvam imagens das telas.
+
+## Onde fica cada coisa
+
+- `src/shared/types.ts`: contrato entre os processos. Toda chamada nova começa aqui.
+- `src/main/`: processo principal, com arquivos, busca (ripgrep), Git, terminal (node-pty),
+  servidores de linguagem (`lsp.ts`) e janelas.
+- `src/preload/`: a única ponte entre a interface e o sistema.
+- `src/renderer/src/`
+  - `commands.ts`: todos os comandos, menus e atalhos.
+  - `editor.ts`: abas, documentos, salvar e comparar.
+  - `workspace.ts`: pasta aberta, árvore, busca e Git.
+  - `lsp.ts`: inteligência de código (definição, referências, erros, renomear) pelo protocolo LSP.
+  - `models.ts`: arquivos carregados só para consulta, sem aba.
+  - `monaco.ts` e `themes.ts`: linguagens e cores.
+  - `components/`: a interface.
+- `i18n/`: tradução dos textos internos do Monaco.
+
+## Adicionar uma linguagem
+
+Inclua o servidor em `src/main/lsp.ts` (como executar) e em `LANGUAGES`, `NAMES` e `LanguageServerId`
+(quais arquivos ele atende). O resto do editor passa a usá-lo sozinho.
+
+A interface roda isolada, sem acesso direto ao Node. Não use `git` ou `fs` fora de `src/main/`.

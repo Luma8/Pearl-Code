@@ -1,0 +1,50 @@
+import { setupMonaco } from './monaco'
+import '@fontsource/jetbrains-mono/400.css'
+import '@fontsource/jetbrains-mono/400-italic.css'
+import '@fontsource/jetbrains-mono/700.css'
+import { createRoot } from 'react-dom/client'
+import { App } from './App'
+import { installKeybindings } from './commands'
+import { confirmDiscard, openFile } from './editor'
+import { attempt, call, canonical, get, notify, set } from './store'
+import { connectLanguageServers } from './lsp'
+import { connectTerminals } from './terminals'
+import { loadFolder, trackSession, watchDisk } from './workspace'
+import './styles.css'
+
+async function start(): Promise<void> {
+  const { folder, files, ...initial } = await call('app:init')
+  set({ ...initial, root: folder && canonical(folder) })
+  document.documentElement.dataset.theme = initial.settings['workbench.theme']
+  document.documentElement.dataset.platform = initial.platform
+
+  // Monaco mede a largura das letras ao iniciar; a fonte precisa estar pronta.
+  await Promise.all([setupMonaco(initial.settings['workbench.theme']), document.fonts.load('14px "JetBrains Mono"')])
+
+  connectTerminals()
+  connectLanguageServers()
+  watchDisk()
+  trackSession()
+  installKeybindings()
+  window.luma.on('settings:changed', (settings) => set({ settings }))
+  window.luma.on('settings:invalid', (message) => notify(message, 'error'))
+  window.luma.on('app:openFiles', (paths) => paths.forEach((path) => attempt(() => openFile(path))))
+  window.luma.on('app:closeRequest', () =>
+    attempt(async () => {
+      if (await confirmDiscard(get().tabs)) await call('app:confirmClose')
+    })
+  )
+
+  createRoot(document.getElementById('root')!).render(<App />)
+  // Espera o editor ser montado antes de restaurar as abas.
+  requestAnimationFrame(() =>
+    attempt(async () => {
+      await loadFolder()
+      for (const path of files) await openFile(path)
+    })
+  )
+}
+
+start().catch((error: Error) => {
+  document.getElementById('root')!.textContent = `O CodeLuma não conseguiu iniciar: ${error.message}`
+})

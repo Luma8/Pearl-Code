@@ -1,0 +1,261 @@
+import * as ed from './editor'
+import { restartLanguageServers } from './lsp'
+import { languageName, monaco } from './monaco'
+import { attempt, call, get, set, type MenuItem, type SidebarView } from './store'
+import * as terms from './terminals'
+import * as ws from './workspace'
+
+export interface Command {
+  id: string
+  title: string
+  key?: string
+  run: () => unknown
+}
+
+const showView = (view: SidebarView): void => {
+  set({ sidebar: view, reading: false })
+  // O campo só existe depois que a barra lateral aparece.
+  requestAnimationFrame(() => document.querySelector<HTMLElement>(`[data-autofocus="${view}"]`)?.focus())
+}
+
+const zoom = (step: number | null): Promise<void> => {
+  const size = step === null ? 14 : Math.min(40, Math.max(8, get().settings['editor.fontSize'] + step))
+  return ws.changeSettings({ 'editor.fontSize': size })
+}
+
+const toggle = (key: 'editor.wordWrap' | 'editor.minimap' | 'files.autoSave' | 'editor.formatOnSave') => () =>
+  ws.changeSettings({ [key]: !get().settings[key] })
+
+const list: Command[] = [
+  { id: 'file.new', title: 'Novo arquivo', key: 'Ctrl+N', run: ed.newFile },
+  { id: 'window.new', title: 'Nova janela', key: 'Ctrl+Shift+N', run: () => call('app:newWindow') },
+  {
+    id: 'file.open',
+    title: 'Abrir arquivo…',
+    key: 'Ctrl+O',
+    run: async () => {
+      const path = await call('dialog:file')
+      if (path) await ed.openFile(path)
+    }
+  },
+  { id: 'folder.open', title: 'Abrir pasta…', key: 'Ctrl+K Ctrl+O', run: () => ws.openFolder() },
+  {
+    id: 'folder.recent',
+    title: 'Abrir pasta recente…',
+    run: async () => {
+      const recent = await call('app:recent')
+      set({
+        palette: {
+          kind: 'pick',
+          placeholder: 'Escolha uma pasta recente',
+          items: recent.map((path) => ({ label: path, run: () => attempt(() => ws.openFolder(path)) }))
+        }
+      })
+    }
+  },
+  { id: 'folder.close', title: 'Fechar pasta', run: ws.closeFolder },
+  { id: 'file.save', title: 'Salvar', key: 'Ctrl+S', run: () => ed.save() },
+  { id: 'file.saveAs', title: 'Salvar como…', key: 'Ctrl+Shift+S', run: () => ed.saveAs() },
+  { id: 'file.saveAll', title: 'Salvar tudo', run: ed.saveAll },
+  {
+    id: 'tab.close',
+    title: 'Fechar aba',
+    key: 'Ctrl+W',
+    run: () => {
+      const { activeId } = get()
+      if (activeId) return ed.closeTabs([activeId])
+    }
+  },
+  { id: 'tab.closeAll', title: 'Fechar todas as abas', run: () => ed.closeTabs(get().tabs.map((t) => t.id)) },
+  { id: 'tab.next', title: 'Próxima aba', key: 'Ctrl+Tab', run: () => ed.cycleTab(1) },
+  { id: 'tab.previous', title: 'Aba anterior', key: 'Ctrl+Shift+Tab', run: () => ed.cycleTab(-1) },
+  { id: 'window.close', title: 'Fechar janela', key: 'Alt+F4', run: () => call('app:closeWindow') },
+
+  { id: 'edit.undo', title: 'Desfazer', key: 'Ctrl+Z', run: () => ed.trigger('undo') },
+  { id: 'edit.redo', title: 'Refazer', key: 'Ctrl+Y', run: () => ed.trigger('redo') },
+  { id: 'edit.cut', title: 'Recortar', key: 'Ctrl+X', run: () => ed.trigger('editor.action.clipboardCutAction') },
+  { id: 'edit.copy', title: 'Copiar', key: 'Ctrl+C', run: () => ed.trigger('editor.action.clipboardCopyAction') },
+  { id: 'edit.paste', title: 'Colar', key: 'Ctrl+V', run: () => ed.trigger('editor.action.clipboardPasteAction') },
+  { id: 'edit.find', title: 'Localizar no arquivo', key: 'Ctrl+F', run: () => ed.trigger('actions.find') },
+  { id: 'edit.replace', title: 'Substituir no arquivo', key: 'Ctrl+H', run: () => ed.trigger('editor.action.startFindReplaceAction') },
+  { id: 'edit.comment', title: 'Comentar ou descomentar linha', key: 'Ctrl+/', run: () => ed.trigger('editor.action.commentLine') },
+  { id: 'edit.format', title: 'Formatar documento', key: 'Shift+Alt+F', run: () => ed.trigger('editor.action.formatDocument') },
+
+  { id: 'go.file', title: 'Ir para arquivo…', key: 'Ctrl+P', run: () => set({ palette: { kind: 'quick', text: '' } }) },
+  { id: 'go.command', title: 'Paleta de comandos…', key: 'Ctrl+Shift+P', run: () => set({ palette: { kind: 'quick', text: '>' } }) },
+  { id: 'go.line', title: 'Ir para linha…', key: 'Ctrl+G', run: () => set({ palette: { kind: 'quick', text: ':' } }) },
+  { id: 'go.symbol', title: 'Ir para símbolo no arquivo…', key: 'Ctrl+Shift+O', run: () => ed.trigger('editor.action.quickOutline') },
+  { id: 'go.projectSymbol', title: 'Ir para símbolo no projeto…', key: 'Ctrl+T', run: () => set({ palette: { kind: 'quick', text: '#' } }) },
+  { id: 'go.back', title: 'Voltar', key: 'Alt+←', run: () => ed.navigate('back') },
+  { id: 'go.forward', title: 'Avançar', key: 'Alt+→', run: () => ed.navigate('forward') },
+  { id: 'go.definition', title: 'Ir para definição', key: 'F12', run: () => ed.trigger('editor.action.revealDefinition') },
+  { id: 'go.references', title: 'Mostrar referências', key: 'Shift+F12', run: () => ed.trigger('editor.action.goToReferences') },
+
+  { id: 'go.implementation', title: 'Ir para implementação', key: 'Ctrl+F12', run: () => ed.trigger('editor.action.goToImplementation') },
+  { id: 'edit.rename', title: 'Renomear em todo o projeto', key: 'F2', run: () => ed.trigger('editor.action.rename') },
+  { id: 'edit.quickFix', title: 'Correção rápida…', key: 'Ctrl+.', run: () => ed.trigger('editor.action.quickFix') },
+  { id: 'languages.restart', title: 'Reiniciar inteligência de código', run: restartLanguageServers },
+
+  { id: 'view.explorer', title: 'Mostrar explorador', key: 'Ctrl+Shift+E', run: () => showView('explorer') },
+  {
+    id: 'view.search',
+    title: 'Buscar nos arquivos',
+    key: 'Ctrl+Shift+F',
+    run: () => {
+      const editor = ed.getEditor()
+      const selection = editor.getSelection()
+      const text = selection && editor.getModel()?.getValueInRange(selection)
+      if (text && !text.includes('\n')) ws.updateSearch({ query: text })
+      showView('search')
+    }
+  },
+  { id: 'view.git', title: 'Mostrar controle de versão', key: 'Ctrl+Shift+G', run: () => showView('git') },
+  { id: 'view.sidebar', title: 'Alternar barra lateral', key: 'Ctrl+B', run: () => set((s) => ({ sidebar: s.sidebar ? null : 'explorer', reading: false })) },
+  { id: 'view.reading', title: 'Alternar modo leitura', key: 'F9', run: () => set((s) => ({ reading: !s.reading })) },
+  { id: 'view.problems', title: 'Alternar problemas', key: 'Ctrl+Shift+M', run: () => set((s) => ({ panel: s.panel === 'problems' ? null : 'problems', reading: false })) },
+  { id: 'view.revealActive', title: 'Revelar arquivo ativo no explorador', run: () => { const path = ed.activeTab()?.path; if (path) return ws.revealInTree(path) } },
+  { id: 'view.zoomIn', title: 'Aumentar fonte', key: 'Ctrl+=', run: () => zoom(1) },
+  { id: 'view.zoomOut', title: 'Diminuir fonte', key: 'Ctrl+-', run: () => zoom(-1) },
+  { id: 'view.zoomReset', title: 'Restaurar tamanho da fonte', key: 'Ctrl+0', run: () => zoom(null) },
+  { id: 'view.wordWrap', title: 'Alternar quebra de linha', key: 'Alt+Z', run: toggle('editor.wordWrap') },
+  { id: 'view.minimap', title: 'Alternar minimapa', run: toggle('editor.minimap') },
+  {
+    id: 'view.theme',
+    title: 'Alternar tema claro e escuro',
+    run: () => ws.changeSettings({ 'workbench.theme': get().settings['workbench.theme'] === 'luma-dark' ? 'luma-light' : 'luma-dark' })
+  },
+  { id: 'view.refresh', title: 'Recarregar pasta', run: ws.refreshAll },
+
+  { id: 'terminal.toggle', title: 'Alternar terminal', key: 'Ctrl+J', run: () => (get().panel === 'terminal' && !get().reading ? (set({ panel: null }), ed.focusEditor()) : terms.showTerminal()) },
+  { id: 'terminal.new', title: 'Novo terminal', key: 'Ctrl+Shift+`', run: () => { set({ reading: false }); return terms.createTerminal() } },
+  {
+    id: 'terminal.kill',
+    title: 'Encerrar terminal atual',
+    run: () => {
+      const { activeTerminal } = get()
+      if (activeTerminal !== null) terms.killTerminal(activeTerminal)
+    }
+  },
+
+  { id: 'explorer.newFile', title: 'Novo arquivo na pasta', run: () => ws.startCreate(false) },
+  { id: 'explorer.newFolder', title: 'Nova pasta', run: () => ws.startCreate(true) },
+  { id: 'git.commit', title: 'Git: commitar', run: ws.gitCommit },
+  { id: 'git.branch', title: 'Git: trocar ou criar branch…', run: () => ws.pickBranch(attempt) },
+  { id: 'git.push', title: 'Git: enviar (push)', run: ws.gitPush },
+  { id: 'git.pull', title: 'Git: receber (pull)', run: ws.gitPull },
+  { id: 'git.init', title: 'Git: criar repositório nesta pasta', run: ws.gitInit },
+
+  { id: 'settings.open', title: 'Abrir configurações', key: 'Ctrl+,', run: async () => ed.openFile(await call('settings:ensure')) },
+  { id: 'settings.autoSave', title: 'Alternar salvamento automático', run: toggle('files.autoSave') },
+  { id: 'settings.formatOnSave', title: 'Alternar formatar ao salvar', run: toggle('editor.formatOnSave') },
+  {
+    id: 'editor.language',
+    title: 'Mudar linguagem do arquivo…',
+    run: () => {
+      const ids = [...new Set(monaco.languages.getLanguages().map((l) => l.id))]
+      set({
+        palette: {
+          kind: 'pick',
+          placeholder: 'Escolha a linguagem deste arquivo',
+          items: ids
+            .map((id) => ({ label: languageName(id), detail: id, run: () => ed.setLanguage(id) }))
+            .sort((a, b) => a.label.localeCompare(b.label))
+        }
+      })
+    }
+  },
+  {
+    id: 'editor.indent',
+    title: 'Mudar recuo do arquivo…',
+    run: () =>
+      set({
+        palette: {
+          kind: 'pick',
+          placeholder: 'Escolha o recuo deste arquivo',
+          items: [2, 4, 8].flatMap((size) => [
+            { label: `${size} espaços`, run: () => ed.setIndent(true, size) },
+            { label: `Tabulação de largura ${size}`, run: () => ed.setIndent(false, size) }
+          ])
+        }
+      })
+  },
+  { id: 'app.devtools', title: 'Ferramentas de desenvolvedor', key: 'Ctrl+Shift+I', run: () => call('app:devtools') }
+]
+
+export const commands = new Map(list.map((c) => [c.id, c]))
+export const run = (id: string): void => attempt(commands.get(id)!.run)
+export const menuItem = (id: string, label?: string): MenuItem => {
+  const command = commands.get(id)!
+  return { label: label ?? command.title, key: command.key, run: () => run(id) }
+}
+/** Texto para dicas: "Salvar (Ctrl+S)". */
+export const hint = (id: string): string => {
+  const { title, key } = commands.get(id)!
+  return key ? `${title} (${key})` : title
+}
+
+/** Comandos do CodeLuma seguidos das ações do próprio editor. */
+export function paletteCommands(): Command[] {
+  const own = new Set(list.map((c) => c.title.toLowerCase()))
+  const actions = ed
+    .getEditor()
+    .getSupportedActions()
+    .filter((a) => a.label && !own.has(a.label.toLowerCase()) && a.id !== 'editor.action.quickCommand')
+    .map((a) => ({ id: a.id, title: a.label, run: () => { ed.focusEditor(); return a.run() } }))
+  return [...list, ...actions]
+}
+
+// ---------------------------------------------------------------- atalhos
+
+// Estes já são tratados pelo editor, que precisa do foco para agir.
+const NATIVE = /^(edit\.|go\.(symbol|definition|references|implementation)|window\.close)/
+const bindings = new Map(list.filter((c) => c.key && !NATIVE.test(c.id)).map((c) => [c.key!, c.id]))
+bindings.set('F1', 'go.command')
+bindings.set('Ctrl+`', 'terminal.toggle')
+bindings.set('Ctrl+Shift+=', 'view.zoomIn')
+bindings.set('Ctrl+F4', 'tab.close')
+
+// Dentro do terminal estas teclas pertencem ao shell.
+const SHELL_KEYS = new Set(['Ctrl+N', 'Ctrl+O', 'Ctrl+S', 'Ctrl+W', 'Ctrl+B', 'Ctrl+G', 'Ctrl+K', 'Ctrl+0', 'Ctrl+T', 'Alt+Z', 'Alt+←', 'Alt+→'])
+
+function chordOf(event: KeyboardEvent): string {
+  let key = event.key
+  if (event.code === 'Backquote') key = '`'
+  else if (event.code === 'Equal') key = '='
+  else if (event.code === 'Minus') key = '-'
+  else if (key === 'ArrowLeft') key = '←'
+  else if (key === 'ArrowRight') key = '→'
+  else if (key.length === 1) key = key.toUpperCase()
+  return [(event.ctrlKey || event.metaKey) && 'Ctrl', event.shiftKey && 'Shift', event.altKey && 'Alt', key]
+    .filter(Boolean)
+    .join('+')
+}
+
+let pendingChord = 0
+export function installKeybindings(): void {
+  window.addEventListener(
+    'keydown',
+    (event) => {
+      const chord = chordOf(event)
+      const inTerminal = (event.target as HTMLElement).closest?.('.terminal-view')
+      if (inTerminal && SHELL_KEYS.has(chord)) return
+
+      if (chord === 'Ctrl+K') {
+        pendingChord = Date.now()
+        return
+      }
+      if (chord === 'Ctrl+O' && Date.now() - pendingChord < 3000) {
+        // Sem stopPropagation: o editor também espera a segunda tecla para sair do acorde.
+        pendingChord = 0
+        event.preventDefault()
+        return run('folder.open')
+      }
+      const id = bindings.get(chord)
+      if (!id) return
+      event.preventDefault()
+      event.stopPropagation()
+      if (!event.repeat || id.startsWith('tab.') || id.startsWith('view.zoom')) run(id)
+    },
+    true
+  )
+}

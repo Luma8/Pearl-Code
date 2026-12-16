@@ -1,0 +1,376 @@
+import { app, BrowserWindow, dialog, ipcMain, Menu, protocol, session, shell, type WebContents } from 'electron'
+import type { ChildProcess } from 'node:child_process'
+import { statSync } from 'node:fs'
+import { readFile } from 'node:fs/promises'
+import { extname, join, resolve, sep } from 'node:path'
+import type { Events, Requests, Settings } from '../shared/types'
+import { decode } from './encoding'
+import * as files from './files'
+import * as git from './git'
+import { LanguageServers } from './lsp'
+import { listFiles, search } from './search'
+import {
+  ensureSettingsFile,
+  getSettings,
+  getState,
+  loadSettings,
+  rememberFolder,
+  setSettings,
+  settingsPath,
+  updateState
+} from './store'
+import { Terminals } from './terminal'
+
+const DEV_URL = (!app.isPackaged && process.env.ELECTRON_RENDERER_URL) || undefined
+const APP_ORIGIN = 'app://codeluma'
+
+// Sem isto o Windows procuraria git.exe e python.exe primeiro dentro da pasta aberta,
+// e um projeto baixado poderia executar o próprio programa.
+process.env.NoDefaultCurrentDirectoryInExePath = '1'
+
+/** Cada janela tem a própria pasta, terminais e busca. */
+interface Session {
+  win: BrowserWindow
+  root: string | null
+  initialFiles: string[]
+  stopWatching: () => void
+  search: ChildProcess | null
+  terminals: Terminals
+  languages: LanguageServers
+  canClose: boolean
+}
+const sessions = new Map<number, Session>()
+
+function emit<K extends keyof Events>(target: WebContents, channel: K, payload: Events[K]): void {
+  if (!target.isDestroyed()) target.send('luma', channel, payload)
+}
+
+function applyTitleBar(win: BrowserWindow, settings: Settings): void {
+  const light = settings['workbench.theme'] === 'luma-light'
+  win.setBackgroundColor(light ? '#ffffff' : '#14171f')
+  if (process.platform === 'win32')
+    win.setTitleBarOverlay({
+      color: light ? '#e6e9f0' : '#0d0f15',
+      symbolColor: light ? '#3b4252' : '#aab2c5',
+      height: 37
+    })
+}
+
+function broadcastSettings(settings: Settings): void {
+  for (const { win } of sessions.values()) {
+    applyTitleBar(win, settings)
+    emit(win.webContents, 'settings:changed', settings)
+  }
+}
+
+function isDir(path: string): boolean {
+  try {
+    return statSync(path).isDirectory()
+  } catch {
+    return false
+  }
+}
+
+function openRoot(s: Session, path: string): string {
+  const root = resolve(path)
+  if (!isDir(root)) throw new Error('A pasta não existe mais.')
+  s.stopWatching()
+  s.root = root
+  s.stopWatching = files.watchFolder(root, (change) => emit(s.win.webContents, 'fs:changed', change))
+  rememberFolder(root)
+  return root
+}
+
+function createWindow(folder: string | null, initialFiles: string[] = []): void {
+  const { bounds } = getState()
+  const offset = sessions.size * 28
+  const win = new BrowserWindow({
+    width: bounds.width,
+    height: bounds.height,
+    ...(bounds.x !== undefined && bounds.y !== undefined ? { x: bounds.x + offset, y: bounds.y + offset } : {}),
+    minWidth: 640,
+    minHeight: 420,
+    show: false,
+    title: 'CodeLuma',
+    titleBarStyle: 'hidden',
+    ...(process.platform === 'win32' ? { titleBarOverlay: true } : {}),
+    webPreferences: {
+      preload: join(__dirname, '../preload/index.cjs'),
+      contextIsolation: true,
+      sandbox: true,
+      nodeIntegration: false
+    }
+  })
+  applyTitleBar(win, getSettings())
+
+  const id = win.webContents.id
+  const s: Session = {
+    win,
+    root: null,
+    initialFiles,
+    stopWatching: () => {},
+    search: null,
+    terminals: new Terminals(
+      (term, data) => emit(win.webContents, 'term:data', { id: term, data }),
+      (term, code) => emit(win.webContents, 'term:exit', { id: term, code })
+    ),
+    languages: new LanguageServers(
+      (server, message) => emit(win.webContents, 'lsp:message', { id: server, message }),
+      (server) => emit(win.webContents, 'lsp:exit', server)
+    ),
+    canClose: false
+  }
+  sessions.set(id, s)
+  if (folder) {
+    try {
+      openRoot(s, folder)
+    } catch {
+      // A última pasta pode ter sido apagada; abre na tela inicial.
+    }
+  }
+
+  win.once('ready-to-show', () => (bounds.maximized ? win.maximize() : win.show()))
+  win.on('focus', () => emit(win.webContents, 'app:focus', null))
+  win.webContents.on('render-process-gone', () => (s.canClose = true))
+  win.webContents.on('did-fail-load', () => (s.canClose = true))
+  win.on('close', (event) => {
+    updateState({ bounds: { ...win.getNormalBounds(), maximized: win.isMaximized() } })
+    if (s.canClose) return
+    event.preventDefault()
+    emit(win.webContents, 'app:closeRequest', null)
+  })
+  win.on('closed', () => {
+    s.stopWatching()
+    s.search?.kill()
+    s.terminals.killAll()
+    s.languages.stopAll()
+    sessions.delete(id)
+  })
+
+  // Links abrem no navegador do sistema; a janela nunca sai do CodeLuma.
+  win.webContents.setWindowOpenHandler(({ url }) => {
+    if (/^https?:\/\//i.test(url)) void shell.openExternal(url)
+    return { action: 'deny' }
+  })
+  win.webContents.on('will-navigate', (event) => event.preventDefault())
+  void win.loadURL(DEV_URL ?? `${APP_ORIGIN}/index.html`)
+}
+
+type Handlers = {
+  [K in keyof Requests]: (
+    s: Session,
+    ...args: Parameters<Requests[K]>
+  ) => ReturnType<Requests[K]> | Promise<ReturnType<Requests[K]>>
+}
+
+const needRoot = (s: Session): string => {
+  if (!s.root) throw new Error('Nenhuma pasta aberta.')
+  return s.root
+}
+
+const pick = async (s: Session, kind: 'openDirectory' | 'openFile'): Promise<string | null> => {
+  const result = await dialog.showOpenDialog(s.win, { properties: [kind], defaultPath: s.root ?? undefined })
+  return result.canceled ? null : result.filePaths[0]
+}
+
+const handlers: Handlers = {
+  'app:init': (s) => ({
+    folder: s.root,
+    files: s.initialFiles,
+    recent: getState().recent,
+    settings: getSettings(),
+    settingsPath: settingsPath(),
+    platform: process.platform,
+    version: app.getVersion()
+  }),
+  'app:openFolder': openRoot,
+  'app:closeFolder': (s) => {
+    s.stopWatching()
+    s.stopWatching = () => {}
+    s.root = null
+    updateState({ lastFolder: null })
+  },
+  'app:newWindow': () => createWindow(null),
+  'app:recent': () => getState().recent,
+  'app:closeWindow': (s) => s.win.close(),
+  'app:confirmClose': (s) => {
+    s.canClose = true
+    s.win.close()
+  },
+  'app:devtools': (s) => s.win.webContents.toggleDevTools(),
+  'dialog:folder': (s) => pick(s, 'openDirectory'),
+  'dialog:file': (s) => pick(s, 'openFile'),
+  'dialog:save': async (s, defaultPath) => {
+    const result = await dialog.showSaveDialog(s.win, {
+      defaultPath: s.root ? resolve(s.root, defaultPath) : defaultPath
+    })
+    return result.canceled ? null : result.filePath
+  },
+  'dialog:confirm': async (s, message, detail, buttons) => {
+    const result = await dialog.showMessageBox(s.win, {
+      type: 'warning',
+      title: 'CodeLuma',
+      message,
+      detail,
+      buttons,
+      defaultId: 0,
+      cancelId: buttons.length - 1,
+      noLink: true
+    })
+    return result.response
+  },
+  'fs:readDir': (_, path) => files.readDir(path),
+  'fs:read': (_, path) => files.readContent(path),
+  'fs:write': async (_, path, text, encoding, expected) => {
+    const result = await files.writeContent(path, text, encoding, expected)
+    if (result.status === 'ok' && path === settingsPath()) {
+      try {
+        broadcastSettings(loadSettings())
+      } catch {
+        for (const { win } of sessions.values())
+          emit(
+            win.webContents,
+            'settings:invalid',
+            'O settings.json tem um erro de sintaxe; as mudanças não foram aplicadas.'
+          )
+      }
+    }
+    return result
+  },
+  'fs:mtime': (_, path) => files.mtime(path),
+  'fs:create': (_, path, dir) => files.create(path, dir),
+  'fs:rename': (_, from, to) => files.move(from, to),
+  'fs:trash': (_, path) => shell.trashItem(path),
+  'fs:reveal': (_, path) => shell.showItemInFolder(path),
+  'fs:listFiles': (s) => listFiles(needRoot(s)),
+  'search:run': (s, options) => {
+    s.search?.kill()
+    const { child, result } = search(needRoot(s), options)
+    s.search = child
+    return result
+  },
+  'search:cancel': (s) => void s.search?.kill(),
+  'git:status': (s) => (s.root ? git.status(s.root) : null),
+  'git:init': async (s) => void (await git.init(needRoot(s))),
+  'git:stage': (s, rels) => git.stage(needRoot(s), rels),
+  'git:unstage': (s, rels) => git.unstage(needRoot(s), rels),
+  'git:discard': (s, changes) => git.discard(needRoot(s), changes, (path) => shell.trashItem(path)),
+  'git:commit': (s, message) => git.commit(needRoot(s), message),
+  'git:show': async (s, rel, staged) => decode(await git.show(needRoot(s), rel, staged))?.text ?? '(arquivo binário)',
+  'git:branches': (s) => git.branches(needRoot(s)),
+  'git:checkout': (s, branch, create) => git.checkout(needRoot(s), branch, create),
+  'git:push': (s) => git.push(needRoot(s)),
+  'git:pull': async (s) => void (await git.pull(needRoot(s))),
+  'settings:set': (_, patch) => {
+    const next = setSettings(patch)
+    broadcastSettings(next)
+    return next
+  },
+  'settings:ensure': () => ensureSettingsFile(),
+  'term:create': (s, cols, rows) => s.terminals.create(s.root, getSettings()['terminal.shell'], cols, rows),
+  'term:write': (s, id, data) => s.terminals.write(id, data),
+  'term:resize': (s, id, cols, rows) => s.terminals.resize(id, cols, rows),
+  'term:kill': (s, id) => s.terminals.kill(id),
+  'lsp:start': (s, server) => s.languages.start(server, s.root),
+  'lsp:send': (s, id, message) => s.languages.send(id, message),
+  'lsp:stop': (s, id) => s.languages.stop(id)
+}
+
+ipcMain.handle('luma', (event, channel: keyof Requests, args: never[]) => {
+  const s = sessions.get(event.sender.id)
+  const trusted = event.senderFrame?.url.startsWith(DEV_URL ?? `${APP_ORIGIN}/`)
+  if (!s || !trusted || !Object.hasOwn(handlers, channel)) throw new Error('Chamada não permitida.')
+  return (handlers[channel] as (s: Session, ...args: never[]) => unknown)(s, ...args)
+})
+
+const MIME: Record<string, string> = {
+  '.html': 'text/html; charset=utf-8',
+  '.js': 'text/javascript; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.json': 'application/json',
+  '.svg': 'image/svg+xml',
+  '.ttf': 'font/ttf',
+  '.woff': 'font/woff',
+  '.woff2': 'font/woff2',
+  '.wasm': 'application/wasm'
+}
+const CSP = [
+  "default-src 'none'",
+  "script-src 'self' 'wasm-unsafe-eval'",
+  "style-src 'self' 'unsafe-inline'",
+  "img-src 'self' data: blob:",
+  "font-src 'self' data:",
+  "worker-src 'self' blob:",
+  "connect-src 'self' data:"
+].join('; ')
+
+/** Em produção a interface vem de app://, uma origem própria e mais restrita que file://. */
+function serveApp(): void {
+  const base = join(__dirname, '../renderer')
+  protocol.handle('app', async (request) => {
+    const path = resolve(base, '.' + decodeURIComponent(new URL(request.url).pathname))
+    if (!path.startsWith(base + sep)) return new Response(null, { status: 403 })
+    try {
+      return new Response(new Uint8Array(await readFile(path)), {
+        headers: {
+          'content-type': MIME[extname(path)] ?? 'application/octet-stream',
+          'content-security-policy': CSP
+        }
+      })
+    } catch {
+      return new Response(null, { status: 404 })
+    }
+  })
+}
+
+/** Separa pasta e arquivos passados na linha de comando: `codeluma . src/app.ts` */
+function parseArgs(argv: string[], cwd: string): { folder: string | null; files: string[] } {
+  const paths = argv
+    .slice(1)
+    .filter((arg) => !arg.startsWith('-'))
+    .map((arg) => resolve(cwd, arg))
+    // Em desenvolvimento o Electron recebe a pasta do próprio CodeLuma como argumento.
+    .filter((path) => app.isPackaged || path !== app.getAppPath())
+  return {
+    folder: paths.find(isDir) ?? null,
+    files: paths.filter((path) => statSync(path, { throwIfNoEntry: false })?.isFile())
+  }
+}
+
+protocol.registerSchemesAsPrivileged([
+  { scheme: 'app', privileges: { standard: true, secure: true, supportFetchAPI: true, codeCache: true } }
+])
+
+if (!app.requestSingleInstanceLock()) app.quit()
+else {
+  app.on('second-instance', (_event, argv, cwd) => {
+    const { folder, files: paths } = parseArgs(argv, cwd)
+    const current = [...sessions.values()].at(-1)
+    if (folder || !current) return createWindow(folder, paths)
+    if (current.win.isMinimized()) current.win.restore()
+    current.win.focus()
+    emit(current.win.webContents, 'app:openFiles', paths)
+  })
+
+  void app.whenReady().then(() => {
+    serveApp()
+    session.defaultSession.setPermissionRequestHandler((_wc, permission, done) =>
+      done(permission.startsWith('clipboard'))
+    )
+    // No macOS os atalhos de copiar e colar dependem do menu nativo.
+    Menu.setApplicationMenu(
+      process.platform === 'darwin'
+        ? Menu.buildFromTemplate([{ role: 'appMenu' }, { role: 'editMenu' }, { role: 'windowMenu' }])
+        : null
+    )
+    const args = parseArgs(process.argv, process.cwd())
+    const last = getSettings()['workbench.restoreSession'] && !args.files.length ? getState().lastFolder : null
+    createWindow(args.folder ?? last, args.files)
+    app.on('activate', () => {
+      if (!sessions.size) createWindow(null)
+    })
+  })
+  app.on('window-all-closed', () => {
+    if (process.platform !== 'darwin') app.quit()
+  })
+}

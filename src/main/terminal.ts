@@ -1,0 +1,64 @@
+import { homedir } from 'node:os'
+import { basename } from 'node:path'
+import { spawn, type IPty } from 'node-pty'
+
+let nextId = 1
+
+export class Terminals {
+  private ptys = new Map<number, IPty>()
+
+  constructor(
+    private onData: (id: number, data: string) => void,
+    private onExit: (id: number, code: number) => void
+  ) {}
+
+  create(cwd: string | null, shell: string, cols: number, rows: number): { id: number; title: string } {
+    const file = shell || (process.platform === 'win32' ? 'powershell.exe' : process.env.SHELL || '/bin/bash')
+    const env = { ...process.env, TERM_PROGRAM: 'CodeLuma', COLORTERM: 'truecolor' } as Record<string, string>
+    delete env.ELECTRON_RUN_AS_NODE
+    delete env.NoDefaultCurrentDirectoryInExePath
+    delete env.ELECTRON_RENDERER_URL
+    const pty = spawn(file, [], { name: 'xterm-256color', cwd: cwd ?? homedir(), cols, rows, env })
+    const id = nextId++
+    this.ptys.set(id, pty)
+
+    // Agrupa a saída para não inundar o canal em comandos muito verbosos.
+    let buffer = ''
+    let timer: NodeJS.Timeout | null = null
+    const flush = (): void => {
+      timer = null
+      this.onData(id, buffer)
+      buffer = ''
+    }
+    pty.onData((data) => {
+      buffer += data
+      timer ??= setTimeout(flush, 6)
+    })
+    pty.onExit(({ exitCode }) => {
+      if (timer) {
+        clearTimeout(timer)
+        flush()
+      }
+      if (this.ptys.delete(id)) this.onExit(id, exitCode)
+    })
+    return { id, title: basename(file).replace(/\.exe$/i, '') }
+  }
+
+  write(id: number, data: string): void {
+    this.ptys.get(id)?.write(data)
+  }
+
+  resize(id: number, cols: number, rows: number): void {
+    if (cols > 1 && rows > 0) this.ptys.get(id)?.resize(cols, rows)
+  }
+
+  kill(id: number): void {
+    const pty = this.ptys.get(id)
+    this.ptys.delete(id)
+    pty?.kill()
+  }
+
+  killAll(): void {
+    for (const id of [...this.ptys.keys()]) this.kill(id)
+  }
+}

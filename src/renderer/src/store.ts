@@ -1,0 +1,204 @@
+import { create } from 'zustand'
+import {
+  defaultSettings,
+  type DirEntry,
+  type GitStatus,
+  type LanguageServerId,
+  type LumaApi,
+  type Requests,
+  type SearchOptions,
+  type SearchResult,
+  type Settings
+} from '../../shared/types'
+
+declare global {
+  interface Window {
+    luma: LumaApi
+  }
+}
+
+/** Chama o processo principal e limpa o prefixo técnico que o Electron põe nos erros. */
+export async function call<K extends keyof Requests>(
+  channel: K,
+  ...args: Parameters<Requests[K]>
+): Promise<ReturnType<Requests[K]>> {
+  try {
+    return await window.luma.invoke(channel, ...args)
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error)
+    throw new Error(message.replace(/^Error invoking remote method '[^']*': (\w*Error: )?/, ''))
+  }
+}
+
+export interface Tab {
+  id: string
+  kind: 'text' | 'image' | 'binary' | 'diff'
+  path: string | null
+  name: string
+  dirty: boolean
+  /** Aba temporária (em itálico), reaproveitada pelo próximo arquivo aberto. */
+  preview: boolean
+  deleted?: boolean
+  dataUrl?: string
+  size?: number
+  diff?: { rel: string; from?: string; staged: boolean }
+}
+
+export interface MenuItem {
+  label: string
+  key?: string
+  danger?: boolean
+  disabled?: boolean
+  run: () => void
+}
+
+export interface PickItem {
+  label: string
+  detail?: string
+  run: () => void
+}
+
+export type Palette =
+  | { kind: 'quick'; text: string }
+  | {
+      kind: 'pick'
+      placeholder: string
+      items: PickItem[]
+      /** Permite criar um valor novo com o texto digitado. */
+      create?: { label: (text: string) => string; run: (text: string) => void }
+    }
+
+export interface Problem {
+  path: string
+  message: string
+  severity: 'error' | 'warning'
+  line: number
+  col: number
+}
+
+export type SidebarView = 'explorer' | 'search' | 'git'
+
+interface State {
+  platform: string
+  version: string
+  settingsPath: string
+  settings: Settings
+  recent: string[]
+  root: string | null
+
+  tree: Record<string, DirEntry[]>
+  expanded: Record<string, true>
+  selected: string | null
+  editing: { type: 'create'; parent: string; dir: boolean } | { type: 'rename'; path: string } | null
+
+  tabs: Tab[]
+  activeId: string | null
+  cursor: { line: number; col: number; selected: number }
+  docInfo: { language: string; encoding: string; eol: string; indent: string } | null
+  problems: Problem[]
+  languageServers: Partial<Record<LanguageServerId, 'starting' | 'ready' | 'failed'>>
+
+  sidebar: SidebarView | null
+  sidebarWidth: number
+  panel: 'terminal' | 'problems' | null
+  panelHeight: number
+  terminals: { id: number; title: string }[]
+  activeTerminal: number | null
+  reading: boolean
+
+  search: SearchOptions
+  searchResult: SearchResult | null
+  searchError: string | null
+  searching: boolean
+
+  git: GitStatus | null
+  commitMessage: string
+  gitBusy: string | null
+
+  palette: Palette | null
+  menu: { x: number; y: number; items: (MenuItem | null)[] } | null
+  toasts: { id: number; text: string; type: 'info' | 'error' }[]
+}
+
+export const useStore = create<State>(() => ({
+  platform: 'win32',
+  version: '',
+  settingsPath: '',
+  settings: defaultSettings,
+  recent: [],
+  root: null,
+
+  tree: {},
+  expanded: {},
+  selected: null,
+  editing: null,
+
+  tabs: [],
+  activeId: null,
+  cursor: { line: 1, col: 1, selected: 0 },
+  docInfo: null,
+  problems: [],
+  languageServers: {},
+
+  sidebar: 'explorer',
+  sidebarWidth: 270,
+  panel: null,
+  panelHeight: 260,
+  terminals: [],
+  activeTerminal: null,
+  reading: false,
+
+  search: { query: '', regex: false, caseSensitive: false, wholeWord: false, include: '', exclude: '' },
+  searchResult: null,
+  searchError: null,
+  searching: false,
+
+  git: null,
+  commitMessage: '',
+  gitBusy: null,
+
+  palette: null,
+  menu: null,
+  toasts: []
+}))
+
+export const get = useStore.getState
+export const set = useStore.setState
+
+let toastId = 0
+export function notify(text: string, type: 'info' | 'error' = 'info'): void {
+  const id = ++toastId
+  set((s) => ({ toasts: [...s.toasts.slice(-3), { id, text, type }] }))
+  setTimeout(() => dismissToast(id), type === 'error' ? 9000 : 4000)
+}
+
+export const dismissToast = (id: number): void => set((s) => ({ toasts: s.toasts.filter((t) => t.id !== id) }))
+
+/** Executa uma ação e mostra o erro ao usuário, se houver. */
+export function attempt(action: () => unknown): void {
+  void (async () => {
+    try {
+      await action()
+    } catch (error) {
+      notify(error instanceof Error ? error.message : String(error), 'error')
+    }
+  })()
+}
+
+export const basename = (path: string): string => path.split(/[\\/]/).filter(Boolean).at(-1) ?? path
+export const dirname = (path: string): string => {
+  const parent = path.replace(/[\\/][^\\/]*$/, '')
+  return /^[A-Za-z]:$/.test(parent) ? parent + '\\' : parent || '/'
+}
+export const joinPath = (dir: string, name: string): string => {
+  const sep = get().platform === 'win32' ? '\\' : '/'
+  return dir.replace(/[\\/]$/, '') + sep + name.replace(/[\\/]/g, sep)
+}
+export const isInside = (path: string, dir: string): boolean =>
+  path === dir || path.startsWith(dir.replace(/[\\/]$/, '') + (dir.includes('\\') ? '\\' : '/'))
+export const relative = (path: string): string => {
+  const { root } = get()
+  return root && path !== root && isInside(path, root) ? path.slice(root.replace(/[\\/]$/, '').length + 1) : path
+}
+/** "c:\x" e "C:\x" são o mesmo arquivo; usa sempre a letra maiúscula. */
+export const canonical = (path: string): string => path.replace(/^[a-z]:/, (drive) => drive.toUpperCase())
