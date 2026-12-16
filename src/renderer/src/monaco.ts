@@ -133,11 +133,11 @@ export function applyTheme(name: ThemeName): void {
 
 export async function setupMonaco(theme: ThemeName): Promise<void> {
   highlighter = await createHighlighterCore({
-    themes: [codeTheme('luma-dark'), codeTheme('luma-light')],
+    themes: [codeTheme('pearl-dark'), codeTheme('pearl-light')],
     langs: [],
     engine: createOnigurumaEngine(import('shiki/wasm'))
   })
-  for (const name of ['luma-dark', 'luma-light'] as const)
+  for (const name of ['pearl-dark', 'pearl-light'] as const)
     monaco.editor.defineTheme(name, { ...editorColors(name), inherit: true, rules: [] })
 
   for (const { comment, block, ...language } of extraLanguages) {

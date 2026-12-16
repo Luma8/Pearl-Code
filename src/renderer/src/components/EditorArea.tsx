@@ -1,17 +1,18 @@
 import { Fragment, useEffect, useLayoutEffect, useRef, useState, type DragEvent } from 'react'
-import { ChevronRight, Columns2, X } from 'lucide-react'
+import { Columns2, X } from 'lucide-react'
 import { commands, hint, run } from '../commands'
 import { activate, closeTabs, focusGroup, mountPane, moveTab, openFile, pin, resizeGroup, split, type Side } from '../editor'
-import { attempt, basename, call, dirname, relative, useStore, type Group, type Tab } from '../store'
+import { attempt, basename, call, dirname, useStore, type Group, type Tab } from '../store'
 import { openFolder, revealInTree } from '../workspace'
+import portrait from '../assets/pearl.webp'
 import { FileIcon } from './FileIcon'
 import { openMenu } from './Menu'
+import { Glider, Typewriter } from './motion'
 import { Resizer } from './Resizer'
-import { Logo } from './TitleBar'
 
-const TAB = 'application/x-luma-tab'
+const TAB = 'application/x-pearl-tab'
 /** Arquivo arrastado da árvore. */
-const FILE = 'application/x-luma'
+const FILE = 'application/x-pearl'
 const carries = (e: DragEvent | globalThis.DragEvent): boolean => !!e.dataTransfer?.types.some((t) => t === TAB || t === FILE)
 
 /** Solta uma aba ou um arquivo da árvore em uma divisão. */
@@ -58,6 +59,7 @@ function Tabs({ group, tabs }: { group: Group; tabs: Tab[] }) {
         dropOn(e, group.id, { index: dropAt ?? undefined })
       }}
     >
+      <Glider />
       {tabs.map((tab, index) => (
         <div
           key={tab.id}
@@ -119,23 +121,14 @@ function Tabs({ group, tabs }: { group: Group; tabs: Tab[] }) {
   )
 }
 
-function Breadcrumbs({ tab }: { tab: Tab }) {
-  if (!tab.path) return null
-  const parts = relative(tab.path).split(/[\\/]/).filter(Boolean)
-  return (
-    <div className="crumbs">
-      {parts.map((part, i) => (
-        <span key={i}>
-          {i > 0 && <ChevronRight size={12} />}
-          {part}
-        </span>
-      ))}
-      {tab.diff && (
-        <button onClick={() => attempt(() => openFile(tab.path!))}>Abrir arquivo</button>
-      )}
-    </div>
-  )
-}
+const tips = [
+  'Ctrl+P acha qualquer arquivo do projeto.',
+  'F12 vai até a definição, e Alt+← volta.',
+  'Arraste uma aba até a borda para dividir o editor.',
+  'Ctrl+T procura funções e classes pelo nome.',
+  'F9 esconde tudo e deixa só o código.',
+  'F2 renomeia no projeto inteiro.'
+]
 
 function Welcome() {
   const { root, recent } = useStore()
@@ -143,13 +136,18 @@ function Welcome() {
   return (
     <div className="welcome">
       <div className="welcome-inner">
-        <h1>
-          <Logo size={34} />
-          CodeLuma
+        <div className="portrait"><img src={portrait} alt="Moça com Brinco de Pérola, de Johannes Vermeer" draggable={false} /></div>
+        <h1 aria-label="Pearl Code">
+          <span className="letters" aria-hidden="true">
+            {[...'Pearl Code'].map((letter, i) => (
+              <span key={i} className={i > 5 ? 'lit' : undefined} style={{ '--i': i }}>{letter}</span>
+            ))}
+          </span>
         </h1>
-        <ul className="starts">
-          {actions.map((id) => (
-            <li key={id}>
+        <p className="tip" aria-hidden="true"><Typewriter lines={tips} /></p>
+        <ul>
+          {actions.map((id, i) => (
+            <li key={id} style={{ '--i': i }}>
               <button onClick={() => run(id)}>
                 <span>{commands.get(id)!.title.replace('…', '')}</span>
                 <kbd>{commands.get(id)!.key}</kbd>
@@ -161,11 +159,11 @@ function Welcome() {
           <>
             <h2>Recentes</h2>
             <ul className="recents">
-              {recent.slice(0, 6).map((path) => (
-                <li key={path}>
+              {recent.slice(0, 6).map((path, i) => (
+                <li key={path} style={{ '--i': i + 4 }}>
                   <button title={path} onClick={() => attempt(() => openFolder(path))}>
                     <strong>{basename(path)}</strong>
-                    <span>{dirname(path)}</span>
+                    <span className="dir">{dirname(path)}</span>
                   </button>
                 </li>
               ))}
@@ -225,7 +223,12 @@ function GroupView({ group, active, dragging }: { group: Group; active: boolean;
           </button>
         </div>
       )}
-      {tab && <Breadcrumbs tab={tab} />}
+      {tab?.diff && (
+        <div className="diff-bar">
+          <span className="label">{tab.diff.staged ? 'Preparado para o commit' : 'Comparação com a última versão'}</span>
+          <button onClick={() => attempt(() => openFile(tab.path!))}>Abrir arquivo</button>
+        </div>
+      )}
       {tab?.deleted && <p className="banner">Este arquivo não existe mais no disco. Salve para criá-lo de novo.</p>}
       <div className="editor-stack">
         <div ref={code} className="code-host" data-shown={tab?.kind === 'text' || undefined} />

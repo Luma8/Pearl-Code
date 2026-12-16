@@ -1,42 +1,52 @@
-import { CircleX, GitBranch, TriangleAlert } from 'lucide-react'
+import { ChevronRight, CircleX, TriangleAlert } from 'lucide-react'
 import { run } from '../commands'
 import { toggleEol } from '../editor'
-import { useStore } from '../store'
+import { activeIdOf, relative, useStore } from '../store'
+import { Roll } from './motion'
+
+function Crumbs() {
+  const path = useStore((s) => s.tabs.find((t) => t.id === activeIdOf(s))?.path)
+  useStore((s) => s.root)
+  if (!path) return null
+  return (
+    <span className="crumbs" title={path}>
+      {relative(path).split(/[\\/]/).filter(Boolean).map((part, i) => (
+        <span key={`${i}${part}`} style={{ '--i': i }}>
+          {i > 0 && <ChevronRight size={12} />}
+          {part}
+        </span>
+      ))}
+    </span>
+  )
+}
 
 export function StatusBar() {
-  const { git, gitBusy, problems, docInfo, cursor, reading, version, languageServers } = useStore()
+  const { gitBusy, problems, docInfo, cursor, reading, version, languageServers } = useStore()
   const errors = problems.filter((p) => p.severity === 'error').length
+  const selected = cursor.selected > 0 ? ` (${cursor.selected} selecionados)` : ''
   return (
     <footer className="statusbar">
-      {git && (
-        <button title="Trocar ou criar branch" onClick={() => run('git.branch')}>
-          <GitBranch size={13} />
-          {git.branch}
-          {git.ahead > 0 && ` ↑${git.ahead}`}
-          {git.behind > 0 && ` ↓${git.behind}`}
-        </button>
-      )}
-      {gitBusy && <span role="status">{gitBusy}</span>}
-      <button title="Problemas" onClick={() => run('view.problems')}>
-        <CircleX size={13} /> {errors}
-        <TriangleAlert size={13} /> {problems.length - errors}
-      </button>
-      {Object.values(languageServers).includes('starting') && <span role="status">Analisando o projeto…</span>}
+      <Crumbs />
+      {gitBusy && <span role="status"><span className="shimmer">{gitBusy}</span></span>}
+      {Object.values(languageServers).includes('starting') && <span role="status"><span className="shimmer">Analisando o projeto…</span></span>}
       {reading && <span className="reading-tag">Modo leitura</span>}
       <span className="grow" />
+      <button title="Problemas" onClick={() => run('view.problems')}>
+        <CircleX size={13} className={errors ? 'error' : undefined} /> <Roll text={String(errors)} />
+        <TriangleAlert size={13} className={problems.length > errors ? 'warning' : undefined} /> <Roll text={String(problems.length - errors)} />
+      </button>
       {docInfo ? (
         <>
           <button title="Ir para linha" onClick={() => run('go.line')}>
-            Ln {cursor.line}, Col {cursor.col}
-            {cursor.selected > 0 && ` (${cursor.selected} selecionados)`}
+            <Roll text={`Ln ${cursor.line}, Col ${cursor.col}${selected}`} />
           </button>
           <button title="Mudar recuo" onClick={() => run('editor.indent')}>{docInfo.indent}</button>
           <span>{docInfo.encoding}</span>
-          <button title="Alternar fim de linha" onClick={toggleEol}>{docInfo.eol}</button>
-          <button title="Mudar linguagem" onClick={() => run('editor.language')}>{docInfo.language}</button>
+          <button title="Alternar fim de linha" onClick={toggleEol}><Roll text={docInfo.eol} /></button>
+          <button title="Mudar linguagem" onClick={() => run('editor.language')}><Roll text={docInfo.language} /></button>
         </>
       ) : (
-        <span>CodeLuma {version}</span>
+        <span>Pearl Code {version}</span>
       )}
     </footer>
   )

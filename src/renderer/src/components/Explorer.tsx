@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { ChevronRight, ChevronsDownUp, FilePlus, FolderPlus, RotateCw } from 'lucide-react'
+import { ChevronRight, ChevronsDownUp, FilePlus, Folder, FolderOpen, FolderPlus, RotateCw } from 'lucide-react'
 import type { DirEntry } from '../../../shared/types'
 import { run } from '../commands'
 import { openFile } from '../editor'
@@ -8,7 +8,7 @@ import { collapse, collapseAll, expand, finishEdit, moveInto, refreshAll, startC
 import { FileIcon } from './FileIcon'
 import { openMenu } from './Menu'
 
-const ROW = 24
+const ROW = 26
 
 type Row = { depth: number } & ({ entry: DirEntry; input?: undefined } | { input: 'file' | 'dir'; entry?: undefined })
 
@@ -48,6 +48,12 @@ export function Explorer() {
   const scroller = useRef<HTMLDivElement>(null)
   const [view, setView] = useState({ top: 0, height: 800 })
   const [dropTarget, setDropTarget] = useState<string | null>(null)
+  // Só anima enquanto uma pasta abre ou fecha; rolar a árvore não deve mexer nas linhas.
+  const [settled, setSettled] = useState(expanded)
+  useEffect(() => {
+    const timer = setTimeout(() => setSettled(expanded), 260)
+    return () => clearTimeout(timer)
+  }, [expanded])
 
   const rows = useMemo(() => {
     const result: Row[] = []
@@ -162,13 +168,13 @@ export function Explorer() {
 
   const dropOn = (dir: string) => ({
     onDragOver: (e: React.DragEvent) => {
-      if (!e.dataTransfer.types.includes('application/x-luma')) return
+      if (!e.dataTransfer.types.includes('application/x-pearl')) return
       e.preventDefault()
       e.stopPropagation()
       setDropTarget(dir)
     },
     onDrop: (e: React.DragEvent) => {
-      const from = e.dataTransfer.getData('application/x-luma')
+      const from = e.dataTransfer.getData('application/x-pearl')
       e.stopPropagation()
       setDropTarget(null)
       if (from) attempt(() => moveInto(from, dir))
@@ -194,6 +200,7 @@ export function Explorer() {
         aria-label="Arquivos"
         tabIndex={0}
         data-autofocus="explorer"
+        data-moving={settled !== expanded || undefined}
         data-drop={dropTarget === root || undefined}
         onScroll={(e) => setView({ top: e.currentTarget.scrollTop, height: e.currentTarget.clientHeight })}
         onKeyDown={onKeyDown}
@@ -203,11 +210,12 @@ export function Explorer() {
       >
         <div style={{ height: rows.length * ROW, position: 'relative' }}>
           {visible.map((row, i) => {
-            const style = { top: (first + i) * ROW, paddingLeft: 10 + row.depth * 14 }
+            const style = { top: (first + i) * ROW, paddingLeft: 6 + row.depth * 16, '--depth': row.depth }
             if (!row.entry)
               return (
                 <div key="input" className="tree-row" style={style}>
-                  <span className="twist">{row.input === 'dir' && <ChevronRight size={14} />}</span>
+                  <span className="twist" />
+                  {row.input === 'dir' ? <Folder className="folder" size={16} /> : <FileIcon name="" />}
                   <NameInput />
                 </div>
               )
@@ -226,7 +234,7 @@ export function Explorer() {
                 style={style}
                 title={entry.path}
                 draggable
-                onDragStart={(e) => e.dataTransfer.setData('application/x-luma', entry.path)}
+                onDragStart={(e) => e.dataTransfer.setData('application/x-pearl', entry.path)}
                 onClick={() => open(entry, true)}
                 onDoubleClick={() => !entry.dir && open(entry, false, true)}
                 onContextMenu={(e) => {
@@ -235,7 +243,14 @@ export function Explorer() {
                 }}
                 {...dropOn(entry.dir ? entry.path : dirname(entry.path))}
               >
-                {entry.dir ? <ChevronRight className="twist" size={14} /> : <FileIcon name={entry.name} />}
+                {entry.dir ? <ChevronRight className="twist" size={14} /> : <span className="twist" />}
+                {!entry.dir ? (
+                  <FileIcon name={entry.name} />
+                ) : expanded[entry.path] ? (
+                  <FolderOpen className="folder" size={16} strokeWidth={1.7} />
+                ) : (
+                  <Folder className="folder" size={16} strokeWidth={1.7} />
+                )}
                 {editing?.type === 'rename' && editing.path === entry.path ? (
                   <NameInput initial={entry.name} />
                 ) : (

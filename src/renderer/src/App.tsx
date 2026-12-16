@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react'
-import { BookOpen, Files, GitBranch, Search, Settings as Gear, X } from 'lucide-react'
+import { CircleAlert, Files, GitBranch, Search, SquareTerminal, X } from 'lucide-react'
 import { commands, hint, run } from './commands'
 import { Explorer } from './components/Explorer'
 import { GitView } from './components/GitView'
@@ -10,40 +10,56 @@ import { Panel } from './components/Panel'
 import { Resizer } from './components/Resizer'
 import { SearchView } from './components/SearchView'
 import { StatusBar } from './components/StatusBar'
-import { TitleBar } from './components/TitleBar'
+import { projectHue, TitleBar } from './components/TitleBar'
+import { Glider } from './components/motion'
 import { applyTheme } from './monaco'
-import { dismissToast, set, useStore, type SidebarView } from './store'
+import { animated, dismissToast, set, useStore, type SidebarView } from './store'
 
-const views: { id: SidebarView; command: string; icon: typeof Files }[] = [
-  { id: 'explorer', command: 'view.explorer', icon: Files },
-  { id: 'search', command: 'view.search', icon: Search },
-  { id: 'git', command: 'view.git', icon: GitBranch }
-]
+interface Tool {
+  command: string
+  icon: typeof Files
+  active: boolean
+  toggle: () => void
+  badge?: number
+  alert?: boolean
+}
 
-function ActivityBar() {
-  const sidebar = useStore((s) => s.sidebar)
-  const pending = useStore((s) => (s.git ? s.git.staged.length + s.git.changes.length : 0))
+function Tools({ tools }: { tools: Tool[] }) {
   return (
-    <nav className="activity" aria-label="Áreas">
-      {views.map(({ id, command, icon: Icon }) => (
-        <button
-          key={id}
-          title={hint(command)}
-          aria-label={commands.get(command)!.title}
-          aria-pressed={sidebar === id}
-          onClick={() => (sidebar === id ? set({ sidebar: null }) : run(command))}
-        >
-          <Icon size={20} strokeWidth={1.6} />
-          {id === 'git' && pending > 0 && <span className="badge">{pending > 99 ? '99+' : pending}</span>}
+    <div className="tools">
+      <Glider />
+      {tools.map(({ command, icon: Icon, active, toggle, badge = 0, alert }) => (
+        <button key={command} title={hint(command)} aria-label={commands.get(command)!.title} aria-pressed={active} onClick={toggle}>
+          <Icon size={19} strokeWidth={1.7} />
+          {badge > 0 && <span key={badge} className={alert ? 'badge alert' : 'badge'}>{badge > 99 ? '99+' : badge}</span>}
         </button>
       ))}
+    </div>
+  )
+}
+
+/** Em cima, o que abre na lateral; embaixo, o que abre no painel. */
+function ToolStripe() {
+  const { sidebar, panel } = useStore()
+  const pending = useStore((s) => (s.git ? s.git.staged.length + s.git.changes.length : 0))
+  const errors = useStore((s) => s.problems.filter((p) => p.severity === 'error').length)
+  const view = (id: SidebarView, icon: Tool['icon'], badge?: number): Tool => ({
+    command: `view.${id}`,
+    icon,
+    badge,
+    active: sidebar === id,
+    toggle: () => (sidebar === id ? set({ sidebar: null }) : run(`view.${id}`))
+  })
+  return (
+    <nav className="activity" aria-label="Áreas">
+      <Tools tools={[view('explorer', Files), view('search', Search), view('git', GitBranch, pending)]} />
       <span className="grow" />
-      <button title={hint('view.reading')} aria-label="Modo leitura" onClick={() => run('view.reading')}>
-        <BookOpen size={20} strokeWidth={1.6} />
-      </button>
-      <button title={hint('settings.open')} aria-label="Configurações" onClick={() => run('settings.open')}>
-        <Gear size={20} strokeWidth={1.6} />
-      </button>
+      <Tools
+        tools={[
+          { command: 'view.problems', icon: CircleAlert, active: panel === 'problems', badge: errors, alert: true, toggle: () => run('view.problems') },
+          { command: 'terminal.toggle', icon: SquareTerminal, active: panel === 'terminal', toggle: () => run('terminal.toggle') }
+        ]}
+      />
     </nav>
   )
 }
@@ -67,25 +83,39 @@ function Toasts() {
 export function App() {
   const theme = useStore((s) => s.settings['workbench.theme'])
   const { sidebar, sidebarWidth, panel, panelHeight, reading, menu, palette } = useStore()
+  const motion = useStore((s) => s.settings['workbench.animations'])
+  const root = useStore((s) => s.root)
   const applied = useRef(theme)
 
   useEffect(() => {
-    document.documentElement.dataset.theme = theme
-    if (applied.current !== theme) applyTheme(theme)
+    if (applied.current === theme) return
     applied.current = theme
+    const change = () => {
+      document.documentElement.dataset.theme = theme
+      applyTheme(theme)
+    }
+    if (!animated()) return change()
+    // Se a transição for interrompida (janela escondida, por exemplo), o tema muda do mesmo jeito.
+    document.startViewTransition(change).ready.catch(() => {})
   }, [theme])
 
+  useEffect(() => {
+    document.documentElement.dataset.motion = animated() ? 'on' : 'off'
+  }, [motion])
+
   return (
-    <div className="app" data-reading={reading || undefined}>
+    <div className="app" data-reading={reading || undefined} style={{ '--hue': projectHue(root) }}>
       <TitleBar />
       <div className="body">
-        {!reading && <ActivityBar />}
+        {!reading && <ToolStripe />}
         {!reading && sidebar && (
           <>
             <aside className="sidebar" style={{ width: sidebarWidth }}>
-              {sidebar === 'explorer' && <Explorer />}
-              {sidebar === 'search' && <SearchView />}
-              {sidebar === 'git' && <GitView />}
+              <div key={sidebar} className="side-view">
+                {sidebar === 'explorer' && <Explorer />}
+                {sidebar === 'search' && <SearchView />}
+                {sidebar === 'git' && <GitView />}
+              </div>
             </aside>
             <Resizer axis="x" value={sidebarWidth} min={180} max={640} onChange={(sidebarWidth) => set({ sidebarWidth })} />
           </>

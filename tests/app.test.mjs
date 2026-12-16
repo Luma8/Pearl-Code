@@ -1,4 +1,4 @@
-// Abre o CodeLuma de verdade (a versão compilada em out/) num projeto temporário e o usa como um usuário.
+// Abre o Pearl Code de verdade (a versão compilada em out/) num projeto temporário e o usa como um usuário.
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
@@ -10,9 +10,9 @@ import { _electron } from 'playwright-core'
 
 const appDir = resolve(import.meta.dirname, '..')
 const shots = process.env.SHOTS
-/** Aponte para dist/win-unpacked/CodeLuma.exe para testar a versão empacotada. */
-const packaged = process.env.CODELUMA_EXE
-const base = realpathSync.native(mkdtempSync(join(tmpdir(), 'codeluma-')))
+/** Aponte para dist/win-unpacked/Pearl Code.exe para testar a versão empacotada. */
+const packaged = process.env.PEARL_EXE
+const base = realpathSync.native(mkdtempSync(join(tmpdir(), 'pearl-code-')))
 const project = join(base, 'loja')
 const file = (...parts) => join(project, ...parts)
 const read = (...parts) => readFileSync(file(...parts), 'utf8')
@@ -125,12 +125,12 @@ after(async () => {
 })
 
 test('abre na tela inicial e carrega uma pasta', async () => {
-  await page.getByRole('heading', { name: 'CodeLuma' }).waitFor()
+  await page.getByRole('heading', { name: 'Pearl Code' }).waitFor()
   await shot('1-inicio')
   await answer(0, project)
   await page.locator('.welcome').getByText('Abrir pasta').click()
   await row('src').waitFor()
-  await page.locator('.statusbar').getByText('main').waitFor()
+  await page.locator('.titlebar .branch').getByText('main').waitFor()
 })
 
 test('abre arquivos pela árvore com cores de sintaxe', async () => {
@@ -278,14 +278,14 @@ test('modo leitura bloqueia a edição', async () => {
 
 test('troca o tema e mostra arquivo binário', async () => {
   await command('tema claro')
-  await page.waitForSelector('html[data-theme="luma-light"]')
+  await page.waitForSelector('html[data-theme="pearl-light"]')
   await until(
     async () => (await code().locator('span[class*="mtk"]').evaluateAll((all) => new Set(all.map((e) => getComputedStyle(e).color)).size)) >= 6,
     'o código deveria continuar colorido'
   )
   await shot('7-claro')
   await command('tema claro')
-  await page.waitForSelector('html[data-theme="luma-dark"]')
+  await page.waitForSelector('html[data-theme="pearl-dark"]')
   await quickOpen('dados.bin')
   await page.getByText('é um arquivo binário').waitFor()
 })
@@ -366,7 +366,11 @@ test('aponta erros de tipo em outro arquivo enquanto digita', async () => {
 test('completa nomes de outros arquivos e cria o import', async () => {
   await quickOpen('erro.ts')
   await typeAtEnd('export const y = calcularTo')
-  await page.locator('.suggest-widget .monaco-list-row', { hasText: 'calcularTotal' }).first().waitFor()
+  const suggestion = page.locator('.suggest-widget .monaco-list-row', { hasText: 'calcularTotal' }).first()
+  await suggestion.waitFor()
+  // A linha existir não basta: o nome precisa estar dentro dela, e não cortado.
+  const [line, name] = [await suggestion.boundingBox(), await suggestion.locator('.label-name').first().boundingBox()]
+  assert.ok(name.width > 60 && name.y >= line.y - 1 && name.y + name.height <= line.y + line.height + 1, 'o texto da sugestão deveria aparecer')
   await shot('10-completar')
   await page.keyboard.press('Tab')
   await until(async () => /calcularTotal.*from.*carrinho/.test((await code().innerText()).replace(/\u00a0/g, ' ').replace(/\n/g, ' ')), 'o import deveria ser criado')
@@ -518,7 +522,7 @@ test('reabre a pasta e as abas na próxima execução', async () => {
   await launch()
   await groupCount(2)
   assert.deepEqual([await namesIn(0), await namesIn(1)], before)
-  await status().getByText('main').waitFor()
+  await page.locator('.titlebar .branch').getByText('main').waitFor()
 })
 
 test('não houve erros no console', () => assert.deepEqual(errors, []))

@@ -1,5 +1,5 @@
 import { app } from 'electron'
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { defaultSettings, type Settings } from '../shared/types'
 
@@ -10,6 +10,17 @@ interface AppState {
 }
 
 const dir = (): string => app.getPath('userData')
+
+/** O editor se chamava CodeLuma: na primeira execução, traz as configurações e as pastas recentes de lá. */
+export function adoptOldProfile(from = join(app.getPath('appData'), 'CodeLuma')): void {
+  for (const name of ['settings.json', 'state.json']) {
+    const [old, current] = [join(from, name), join(dir(), name)]
+    if (existsSync(current) || !existsSync(old)) continue
+    mkdirSync(dir(), { recursive: true })
+    copyFileSync(old, current)
+  }
+}
+
 export const settingsPath = (): string => join(dir(), 'settings.json')
 const statePath = (): string => join(dir(), 'state.json')
 
@@ -48,6 +59,8 @@ export function loadSettings(): Settings {
     ([key, value]) => key in defaultSettings && typeof value === typeof defaultSettings[key as keyof Settings]
   )
   settings = { ...defaultSettings, ...Object.fromEntries(valid) }
+  // Os temas também mudaram de nome ("luma-dark" virou "pearl-dark").
+  settings['workbench.theme'] = settings['workbench.theme'].endsWith('light') ? 'pearl-light' : 'pearl-dark'
   return settings
 }
 

@@ -62,7 +62,7 @@ export function FileIcon({ name }: { name: string }) {
   const [label, color] = names[lower] ??
     (lower.startsWith('.env') ? ['E', 'yellow'] : types[lower.split('.').at(-1)!]) ?? ['≡', 'muted']
   return (
-    <span className="file-icon" style={{ color: `var(--c-${color})` }} aria-hidden="true">
+    <span className="file-icon" style={{ '--c': `var(--c-${color})` }} aria-hidden="true">
       {label}
     </span>
   )

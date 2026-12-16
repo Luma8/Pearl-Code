@@ -4,7 +4,7 @@ import {
   type DirEntry,
   type GitStatus,
   type LanguageServerId,
-  type LumaApi,
+  type PearlApi,
   type Requests,
   type SearchOptions,
   type SearchResult,
@@ -13,7 +13,7 @@ import {
 
 declare global {
   interface Window {
-    luma: LumaApi
+    pearl: PearlApi
   }
 }
 
@@ -23,7 +23,7 @@ export async function call<K extends keyof Requests>(
   ...args: Parameters<Requests[K]>
 ): Promise<ReturnType<Requests[K]>> {
   try {
-    return await window.luma.invoke(channel, ...args)
+    return await window.pearl.invoke(channel, ...args)
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error)
     throw new Error(message.replace(/^Error invoking remote method '[^']*': (\w*Error: )?/, ''))
@@ -219,3 +219,7 @@ export const relative = (path: string): string => {
 }
 /** "c:\x" e "C:\x" são o mesmo arquivo; usa sempre a letra maiúscula. */
 export const canonical = (path: string): string => path.replace(/^[a-z]:/, (drive) => drive.toUpperCase())
+
+const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)')
+/** Respeita a opção do sistema operacional além da nossa. */
+export const animated = (): boolean => get().settings['workbench.animations'] && !reducedMotion.matches

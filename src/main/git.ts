@@ -18,7 +18,7 @@ function git(cwd: string, args: string[], input?: string): Promise<Buffer> {
     child.stdout.on('data', (chunk) => out.push(chunk))
     child.stderr.on('data', (chunk) => (err += chunk))
     child.on('error', (error: NodeJS.ErrnoException) =>
-      reject(error.code === 'ENOENT' ? new Error('Git não encontrado. Instale em git-scm.com e reabra o CodeLuma.') : error)
+      reject(error.code === 'ENOENT' ? new Error('Git não encontrado. Instale em git-scm.com e reabra o Pearl Code.') : error)
     )
     child.on('close', (code) =>
       code === 0

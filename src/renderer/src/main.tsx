@@ -1,4 +1,5 @@
 import { setupMonaco } from './monaco'
+import '@fontsource-variable/geist'
 import '@fontsource/jetbrains-mono/400.css'
 import '@fontsource/jetbrains-mono/400-italic.css'
 import '@fontsource/jetbrains-mono/700.css'
@@ -19,7 +20,7 @@ async function start(): Promise<void> {
   document.documentElement.dataset.platform = initial.platform
 
   // Monaco mede a largura das letras ao iniciar; a fonte precisa estar pronta.
-  await Promise.all([setupMonaco(initial.settings['workbench.theme']), document.fonts.load('14px "JetBrains Mono"')])
+  await Promise.all([setupMonaco(initial.settings['workbench.theme']), document.fonts.load('14px "JetBrains Mono"'), document.fonts.load('13px "Geist Variable"')])
 
   connectEditors()
   connectTerminals()
@@ -27,10 +28,10 @@ async function start(): Promise<void> {
   watchDisk()
   trackSession()
   installKeybindings()
-  window.luma.on('settings:changed', (settings) => set({ settings }))
-  window.luma.on('settings:invalid', (message) => notify(message, 'error'))
-  window.luma.on('app:openFiles', (paths) => paths.forEach((path) => attempt(() => openFile(path))))
-  window.luma.on('app:closeRequest', () =>
+  window.pearl.on('settings:changed', (settings) => set({ settings }))
+  window.pearl.on('settings:invalid', (message) => notify(message, 'error'))
+  window.pearl.on('app:openFiles', (paths) => paths.forEach((path) => attempt(() => openFile(path))))
+  window.pearl.on('app:closeRequest', () =>
     attempt(async () => {
       if (await confirmDiscard(get().tabs)) await call('app:confirmClose')
     })
@@ -47,5 +48,5 @@ async function start(): Promise<void> {
 }
 
 start().catch((error: Error) => {
-  document.getElementById('root')!.textContent = `O CodeLuma não conseguiu iniciar: ${error.message}`
+  document.getElementById('root')!.textContent = `O Pearl Code não conseguiu iniciar: ${error.message}`
 })

@@ -1,4 +1,4 @@
-# CodeLuma
+# Pearl Code
 
 Editor e leitor de código para desktop, feito com Electron, TypeScript, React e Monaco.
 
@@ -11,7 +11,7 @@ Editor e leitor de código para desktop, feito com Electron, TypeScript, React e
 | `npm test` | Compila e testa o app de verdade, ponta a ponta |
 | `npm run dist` | Gera o instalador do Windows em `dist/` |
 
-Para testar a versão empacotada, defina `CODELUMA_EXE` com o caminho de `dist/win-unpacked/CodeLuma.exe`
+Para testar a versão empacotada, defina `PEARL_EXE` com o caminho de `dist/win-unpacked/Pearl Code.exe`
 e rode `node --test tests/app.test.mjs`. Com `SHOTS=<pasta>`, os testes salvam imagens das telas.
 
 ## Onde fica cada coisa
@@ -27,7 +27,9 @@ e rode `node --test tests/app.test.mjs`. Com `SHOTS=<pasta>`, os testes salvam i
   - `lsp.ts`: inteligência de código (definição, referências, erros, renomear) pelo protocolo LSP.
   - `models.ts`: arquivos carregados só para consulta, sem aba.
   - `monaco.ts` e `themes.ts`: linguagens e cores.
-  - `components/`: a interface.
+  - `components/`: a interface. As peças animadas ficam em `motion.tsx`.
+  - `styles.css`: o visual. As regras da interface ficam dentro do `@scope`, que protege o Monaco e o terminal
+    de nomes iguais aos nossos. Só o que deve mudar dentro deles fica fora.
 - `i18n/`: tradução dos textos internos do Monaco.
 
 ## Adicionar uma linguagem
@@ -36,3 +38,8 @@ Inclua o servidor em `src/main/lsp.ts` (como executar) e em `LANGUAGES`, `NAMES`
 (quais arquivos ele atende). O resto do editor passa a usá-lo sozinho.
 
 A interface roda isolada, sem acesso direto ao Node. Não use `git` ou `fs` fora de `src/main/`.
+
+## Símbolo
+
+O símbolo é a *Moça com Brinco de Pérola*, de Johannes Vermeer (c. 1665), obra em domínio público.
+O ícone do aplicativo fica em `build/icon.png` e as versões da interface em `src/renderer/src/assets/`.

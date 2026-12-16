@@ -647,8 +647,8 @@ export async function projectSymbols(query: string): Promise<ProjectSymbol[]> {
 }
 
 export function connectLanguageServers(): void {
-  window.luma.on('lsp:message', ({ id, message }) => clients.get(id)?.receive(message))
-  window.luma.on('lsp:exit', (id) => {
+  window.pearl.on('lsp:message', ({ id, message }) => clients.get(id)?.receive(message))
+  window.pearl.on('lsp:exit', (id) => {
     const client = clients.get(id)
     if (!client) return
     client.stop()

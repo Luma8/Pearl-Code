@@ -9,7 +9,7 @@ import * as files from './files'
 import * as git from './git'
 import { LanguageServers } from './lsp'
 import { listFiles, search } from './search'
-import {
+import { adoptOldProfile,
   ensureSettingsFile,
   getSettings,
   getState,
@@ -22,7 +22,7 @@ import {
 import { Terminals } from './terminal'
 
 const DEV_URL = (!app.isPackaged && process.env.ELECTRON_RENDERER_URL) || undefined
-const APP_ORIGIN = 'app://codeluma'
+const APP_ORIGIN = 'app://pearl-code'
 
 // Sem isto o Windows procuraria git.exe e python.exe primeiro dentro da pasta aberta,
 // e um projeto baixado poderia executar o próprio programa.
@@ -42,17 +42,17 @@ interface Session {
 const sessions = new Map<number, Session>()
 
 function emit<K extends keyof Events>(target: WebContents, channel: K, payload: Events[K]): void {
-  if (!target.isDestroyed()) target.send('luma', channel, payload)
+  if (!target.isDestroyed()) target.send('pearl', channel, payload)
 }
 
 function applyTitleBar(win: BrowserWindow, settings: Settings): void {
-  const light = settings['workbench.theme'] === 'luma-light'
+  const light = settings['workbench.theme'] === 'pearl-light'
   win.setBackgroundColor(light ? '#ffffff' : '#14171f')
   if (process.platform === 'win32')
     win.setTitleBarOverlay({
-      color: light ? '#e6e9f0' : '#0d0f15',
+      color: light ? '#e5e8ef' : '#0d0f14',
       symbolColor: light ? '#3b4252' : '#aab2c5',
-      height: 37
+      height: 44
     })
 }
 
@@ -91,7 +91,7 @@ function createWindow(folder: string | null, initialFiles: string[] = []): void 
     minWidth: 640,
     minHeight: 420,
     show: false,
-    title: 'CodeLuma',
+    title: 'Pearl Code',
     titleBarStyle: 'hidden',
     ...(process.platform === 'win32' ? { titleBarOverlay: true } : {}),
     webPreferences: {
@@ -147,7 +147,7 @@ function createWindow(folder: string | null, initialFiles: string[] = []): void 
     sessions.delete(id)
   })
 
-  // Links abrem no navegador do sistema; a janela nunca sai do CodeLuma.
+  // Links abrem no navegador do sistema; a janela nunca sai do Pearl Code.
   win.webContents.setWindowOpenHandler(({ url }) => {
     if (/^https?:\/\//i.test(url)) void shell.openExternal(url)
     return { action: 'deny' }
@@ -209,7 +209,7 @@ const handlers: Handlers = {
   'dialog:confirm': async (s, message, detail, buttons) => {
     const result = await dialog.showMessageBox(s.win, {
       type: 'warning',
-      title: 'CodeLuma',
+      title: 'Pearl Code',
       message,
       detail,
       buttons,
@@ -276,7 +276,7 @@ const handlers: Handlers = {
   'lsp:stop': (s, id) => s.languages.stop(id)
 }
 
-ipcMain.handle('luma', (event, channel: keyof Requests, args: never[]) => {
+ipcMain.handle('pearl', (event, channel: keyof Requests, args: never[]) => {
   const s = sessions.get(event.sender.id)
   const trusted = event.senderFrame?.url.startsWith(DEV_URL ?? `${APP_ORIGIN}/`)
   if (!s || !trusted || !Object.hasOwn(handlers, channel)) throw new Error('Chamada não permitida.')
@@ -284,6 +284,8 @@ ipcMain.handle('luma', (event, channel: keyof Requests, args: never[]) => {
 })
 
 const MIME: Record<string, string> = {
+  '.webp': 'image/webp',
+  '.png': 'image/png',
   '.html': 'text/html; charset=utf-8',
   '.js': 'text/javascript; charset=utf-8',
   '.css': 'text/css; charset=utf-8',
@@ -323,13 +325,13 @@ function serveApp(): void {
   })
 }
 
-/** Separa pasta e arquivos passados na linha de comando: `codeluma . src/app.ts` */
+/** Separa pasta e arquivos passados na linha de comando: `pearl-code . src/app.ts` */
 function parseArgs(argv: string[], cwd: string): { folder: string | null; files: string[] } {
   const paths = argv
     .slice(1)
     .filter((arg) => !arg.startsWith('-'))
     .map((arg) => resolve(cwd, arg))
-    // Em desenvolvimento o Electron recebe a pasta do próprio CodeLuma como argumento.
+    // Em desenvolvimento o Electron recebe a pasta do próprio Pearl Code como argumento.
     .filter((path) => app.isPackaged || path !== app.getAppPath())
   return {
     folder: paths.find(isDir) ?? null,
@@ -352,6 +354,8 @@ else {
     emit(current.win.webContents, 'app:openFiles', paths)
   })
 
+  // Só no perfil padrão: quem escolhe outra pasta (como os testes) quer começar do zero.
+  if (!app.commandLine.hasSwitch('user-data-dir')) adoptOldProfile()
   void app.whenReady().then(() => {
     serveApp()
     session.defaultSession.setPermissionRequestHandler((_wc, permission, done) =>

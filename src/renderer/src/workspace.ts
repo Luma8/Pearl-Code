@@ -40,7 +40,7 @@ async function leaveFolder(): Promise<void> {
 export async function loadFolder(): Promise<void> {
   const { root, settings } = get()
   if (!root) return
-  document.title = `${basename(root)} — CodeLuma`
+  document.title = `${basename(root)} — Pearl Code`
   await loadDir(root)
   const saved = settings['workbench.restoreSession'] ? localStorage.getItem(sessionKey(root)) : null
   void refreshGit()
@@ -198,7 +198,7 @@ export function workspaceFiles(): Promise<string[]> {
 }
 
 export function watchDisk(): void {
-  window.luma.on('fs:changed', (change) => {
+  window.pearl.on('fs:changed', (change) => {
     const { changes, overflow, git } = change
     changes.forEach((c) => releaseReference(monaco.Uri.file(canonical(c.path))))
     filesChanged(change)
@@ -212,7 +212,7 @@ export function watchDisk(): void {
       if (git || known.length || overflow) await refreshGit()
     })().catch(() => {})
   })
-  window.luma.on('app:focus', () => {
+  window.pearl.on('app:focus', () => {
     void checkDisk().catch(() => {})
     void refreshGit()
   })

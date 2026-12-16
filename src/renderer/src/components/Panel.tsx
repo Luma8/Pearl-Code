@@ -3,6 +3,7 @@ import { CircleX, Plus, Trash2, TriangleAlert, X } from 'lucide-react'
 import { hint, run } from '../commands'
 import { openFile } from '../editor'
 import { attempt, basename, relative, set, useStore } from '../store'
+import { Glider } from './motion'
 import { attachTerminal, killTerminal, showTerminal } from '../terminals'
 
 function TerminalHost({ id }: { id: number }) {
@@ -16,10 +17,13 @@ export function Panel() {
   return (
     <section className="panel" style={{ height: panelHeight }} aria-label="Painel">
       <header>
+        <div className="panel-tabs">
+          <Glider />
         <button className="panel-tab" aria-pressed={panel === 'terminal'} onClick={() => attempt(showTerminal)}>Terminal</button>
         <button className="panel-tab" aria-pressed={panel === 'problems'} onClick={() => set({ panel: 'problems' })}>
           Problemas {problems.length > 0 && <span className="count">{problems.length}</span>}
         </button>
+        </div>
         <span className="grow" />
         {panel === 'terminal' && (
           <>

@@ -2,7 +2,7 @@ import { flushSync } from 'react-dom'
 import type { Encoding, FileContent, GitChange } from '../../shared/types'
 import { pathOf, releaseReference } from './models'
 import { languageName, languageOf, monaco } from './monaco'
-import { activeIdOf, basename, call, canonical, get, isInside, notify, set, useStore, type Group, type Tab } from './store'
+import { activeIdOf, animated, basename, call, canonical, get, isInside, notify, set, useStore, type Group, type Tab } from './store'
 
 interface Doc {
   model: monaco.editor.ITextModel
@@ -89,6 +89,8 @@ function options(): monaco.editor.IEditorOptions & monaco.editor.IGlobalEditorOp
 export function mountPane(group: number, container: HTMLElement, diffContainer: HTMLElement): () => void {
   const common = {
     automaticLayout: true,
+    scrollbar: { verticalScrollbarSize: 10, horizontalScrollbarSize: 10, useShadows: false },
+    overviewRulerBorder: false,
     smoothScrolling: true,
     cursorSmoothCaretAnimation: 'on',
     cursorBlinking: 'smooth',
@@ -120,6 +122,7 @@ export function mountPane(group: number, container: HTMLElement, diffContainer: 
   code.onDidChangeModelLanguage(updateDocInfo)
   code.onDidChangeModelOptions(updateDocInfo)
   code.onDidFocusEditorWidget(() => focusGroup(group))
+  lightTyping(code)
 
   panes.set(group, { code, diff, shown: null })
   const current = get().groups.find((g) => g.id === group)
@@ -132,6 +135,35 @@ export function mountPane(group: number, container: HTMLElement, diffContainer: 
     diff.dispose()
     code.dispose()
   }
+}
+
+/** Acende por um instante o que acabou de ser digitado ou colado. */
+function lightTyping(code: monaco.editor.IStandaloneCodeEditor): void {
+  const light = code.createDecorationsCollection()
+  let timer: ReturnType<typeof setTimeout> | undefined
+  code.onDidChangeModelContent(({ changes, isFlush }) => {
+    clearTimeout(timer)
+    light.clear()
+    if (isFlush || changes.length !== 1 || !changes[0].text.trim() || !code.hasTextFocus() || !animated()) return
+    const { text, range } = changes[0]
+    const lines = text.split(/\r\n|\r|\n/)
+    const start = { lineNumber: range.startLineNumber, column: range.startColumn }
+    const long = lines.length > 1
+    light.set([
+      long
+        ? { range: new monaco.Range(start.lineNumber, 1, start.lineNumber + lines.length - 1, 1), options: { isWholeLine: true, className: 'landed' } }
+        : { range: new monaco.Range(start.lineNumber, start.column, start.lineNumber, start.column + text.length), options: { inlineClassName: 'typed' } }
+    ])
+    timer = setTimeout(() => light.clear(), long ? 700 : 420)
+  })
+}
+
+/** Faz as linhas entrarem em cascata quando o arquivo aparece. */
+function cascade(code: monaco.editor.IStandaloneCodeEditor): void {
+  const host = code.getContainerDomNode()
+  if (!animated()) return
+  host.dataset.entering = ''
+  setTimeout(() => delete host.dataset.entering, 460)
 }
 
 /** Liga o estado aos editores. Chamado uma vez, antes da primeira divisão existir. */
@@ -148,10 +180,10 @@ export function connectEditors(): void {
     }
   })
   // O editor tem este atalho, mas sem saber das nossas divisões.
-  monaco.editor.addCommand({ id: 'luma.definitionAside', run: definitionAside })
+  monaco.editor.addCommand({ id: 'pearl.definitionAside', run: definitionAside })
   monaco.editor.addKeybindingRule({
     keybinding: monaco.KeyMod.chord(monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyK, monaco.KeyCode.F12),
-    command: 'luma.definitionAside',
+    command: 'pearl.definitionAside',
     when: 'editorTextFocus'
   })
 
@@ -192,7 +224,10 @@ function show(group: Group): void {
   pane.shown = group.activeId
   pane.code.setModel(doc && !doc.original ? doc.model : null)
   pane.diff.setModel(doc?.original ? { original: doc.original, modified: doc.model } : null)
-  if (doc && !doc.original) pane.code.restoreViewState(doc.views.get(group.id) ?? null)
+  if (doc && !doc.original) {
+    pane.code.restoreViewState(doc.views.get(group.id) ?? null)
+    cascade(pane.code)
+  }
 }
 
 function updateCursor(): void {
@@ -760,7 +795,7 @@ export function cycleTab(step: number): void {
 
 export function trigger(action: string): void {
   focusEditor()
-  getEditor().trigger('codeluma', action, null)
+  getEditor().trigger('pearl-code', action, null)
 }
 
 export function setLanguage(id: string): void {

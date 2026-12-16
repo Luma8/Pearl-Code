@@ -23,7 +23,7 @@ const zoom = (step: number | null): Promise<void> => {
   return ws.changeSettings({ 'editor.fontSize': size })
 }
 
-const toggle = (key: 'editor.wordWrap' | 'editor.minimap' | 'files.autoSave' | 'editor.formatOnSave') => () =>
+const toggle = (key: 'editor.wordWrap' | 'editor.minimap' | 'files.autoSave' | 'editor.formatOnSave' | 'workbench.animations') => () =>
   ws.changeSettings({ [key]: !get().settings[key] })
 
 const list: Command[] = [
@@ -129,8 +129,9 @@ const list: Command[] = [
   {
     id: 'view.theme',
     title: 'Alternar tema claro e escuro',
-    run: () => ws.changeSettings({ 'workbench.theme': get().settings['workbench.theme'] === 'luma-dark' ? 'luma-light' : 'luma-dark' })
+    run: () => ws.changeSettings({ 'workbench.theme': get().settings['workbench.theme'] === 'pearl-dark' ? 'pearl-light' : 'pearl-dark' })
   },
+  { id: 'view.animations', title: 'Alternar animações', run: toggle('workbench.animations') },
   { id: 'view.refresh', title: 'Recarregar pasta', run: ws.refreshAll },
 
   { id: 'terminal.toggle', title: 'Alternar terminal', key: 'Ctrl+J', run: () => (get().panel === 'terminal' && !get().reading ? (set({ panel: null }), ed.focusEditor()) : terms.showTerminal()) },
@@ -201,7 +202,7 @@ export const hint = (id: string): string => {
   return key ? `${title} (${key})` : title
 }
 
-/** Comandos do CodeLuma seguidos das ações do próprio editor. */
+/** Comandos do Pearl Code seguidos das ações do próprio editor. */
 export function paletteCommands(): Command[] {
   const own = new Set(list.map((c) => c.title.toLowerCase()))
   const actions = ed

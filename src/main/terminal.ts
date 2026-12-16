@@ -14,7 +14,7 @@ export class Terminals {
 
   create(cwd: string | null, shell: string, cols: number, rows: number): { id: number; title: string } {
     const file = shell || (process.platform === 'win32' ? 'powershell.exe' : process.env.SHELL || '/bin/bash')
-    const env = { ...process.env, TERM_PROGRAM: 'CodeLuma', COLORTERM: 'truecolor' } as Record<string, string>
+    const env = { ...process.env, TERM_PROGRAM: 'Pearl Code', COLORTERM: 'truecolor' } as Record<string, string>
     delete env.ELECTRON_RUN_AS_NODE
     delete env.NoDefaultCurrentDirectoryInExePath
     delete env.ELECTRON_RENDERER_URL

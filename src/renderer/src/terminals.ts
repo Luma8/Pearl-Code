@@ -96,12 +96,12 @@ export function killTerminals(): void {
 }
 
 export function connectTerminals(): void {
-  window.luma.on('term:data', ({ id, data }) => {
+  window.pearl.on('term:data', ({ id, data }) => {
     const view = views.get(id)
     if (view) view.term.write(data)
     else early.set(id, (early.get(id) ?? '') + data)
   })
-  window.luma.on('term:exit', ({ id }) => forget(id))
+  window.pearl.on('term:exit', ({ id }) => forget(id))
   useStore.subscribe((s, previous) => {
     if (s.settings === previous.settings) return
     for (const { term, fit, element } of views.values()) {

@@ -6,6 +6,7 @@ import { projectSymbols, type ProjectSymbol } from '../lsp'
 import { attempt, basename, get, joinPath, relative, set, type Palette } from '../store'
 import { workspaceFiles } from '../workspace'
 import { FileIcon } from './FileIcon'
+import { Glider } from './motion'
 
 interface Item {
   label: string
@@ -68,7 +69,7 @@ export function PaletteBox({ palette }: { palette: Palette }) {
   const [files, setFiles] = useState<string[] | null>(null)
   const [symbols, setSymbols] = useState<ProjectSymbol[] | null>(null)
   const [index, setIndex] = useState(0)
-  const list = useRef<HTMLUListElement>(null)
+  const list = useRef<HTMLDivElement>(null)
   const restore = useRef(document.activeElement as HTMLElement | null)
   const commandList = useMemo(() => (palette.kind === 'quick' ? paletteCommands() : []), [palette])
 
@@ -136,7 +137,7 @@ export function PaletteBox({ palette }: { palette: Palette }) {
 
   useEffect(() => setIndex(0), [text])
   useEffect(() => {
-    list.current?.children[index]?.scrollIntoView({ block: 'nearest' })
+    list.current?.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: 'nearest' })
   }, [index])
 
   const close = (refocus: boolean) => {
@@ -193,7 +194,9 @@ export function PaletteBox({ palette }: { palette: Palette }) {
           }}
         />
         {items.length ? (
-          <ul ref={list} id="palette-list" role="listbox">
+          <div ref={list} className="palette-list">
+            <Glider />
+          <ul id="palette-list" role="listbox">
             {items.map((item, i) => (
               <li key={i} id={`palette-${i}`} role="option" aria-selected={i === index} onMouseMove={() => setIndex(i)} onClick={(e) => choose(item, e.ctrlKey || e.metaKey)}>
                 {item.icon && <FileIcon name={basename(item.icon)} />}
@@ -203,6 +206,7 @@ export function PaletteBox({ palette }: { palette: Palette }) {
               </li>
             ))}
           </ul>
+          </div>
         ) : (
           <p className="note">{empty}</p>
         )}

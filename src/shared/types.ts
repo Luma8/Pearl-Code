@@ -61,8 +61,9 @@ export interface GitStatus {
 }
 
 export interface Settings {
-  'workbench.theme': 'luma-dark' | 'luma-light'
+  'workbench.theme': 'pearl-dark' | 'pearl-light'
   'workbench.restoreSession': boolean
+  'workbench.animations': boolean
   'editor.fontSize': number
   'editor.fontFamily': string
   'editor.fontLigatures': boolean
@@ -79,8 +80,9 @@ export interface Settings {
 }
 
 export const defaultSettings: Settings = {
-  'workbench.theme': 'luma-dark',
+  'workbench.theme': 'pearl-dark',
   'workbench.restoreSession': true,
+  'workbench.animations': true,
   'editor.fontSize': 14,
   'editor.fontFamily': "'JetBrains Mono', Consolas, monospace",
   'editor.fontLigatures': false,
@@ -185,7 +187,7 @@ export interface Events {
   'app:focus': null
 }
 
-export interface LumaApi {
+export interface PearlApi {
   invoke<K extends keyof Requests>(
     channel: K,
     ...args: Parameters<Requests[K]>
