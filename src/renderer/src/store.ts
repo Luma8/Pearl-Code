@@ -36,12 +36,22 @@ export interface Tab {
   path: string | null
   name: string
   dirty: boolean
-  /** Aba temporária (em itálico), reaproveitada pelo próximo arquivo aberto. */
-  preview: boolean
   deleted?: boolean
   dataUrl?: string
   size?: number
   diff?: { rel: string; from?: string; staged: boolean }
+}
+
+/** Uma divisão do editor. O mesmo arquivo pode aparecer em mais de uma. */
+export interface Group {
+  id: number
+  /** Ids das abas, na ordem em que aparecem. */
+  tabs: string[]
+  activeId: string | null
+  /** Aba temporária (em itálico), reaproveitada pelo próximo arquivo aberto. */
+  preview: string | null
+  /** Parte da largura; a soma das divisões é 1000. */
+  size: number
 }
 
 export interface MenuItem {
@@ -78,7 +88,7 @@ export interface Problem {
 
 export type SidebarView = 'explorer' | 'search' | 'git'
 
-interface State {
+export interface State {
   platform: string
   version: string
   settingsPath: string
@@ -91,8 +101,11 @@ interface State {
   selected: string | null
   editing: { type: 'create'; parent: string; dir: boolean } | { type: 'rename'; path: string } | null
 
+  /** Tudo o que está aberto, em qualquer divisão. */
   tabs: Tab[]
-  activeId: string | null
+  /** Há sempre pelo menos uma; só a única pode estar vazia. */
+  groups: Group[]
+  activeGroup: number
   cursor: { line: number; col: number; selected: number }
   docInfo: { language: string; encoding: string; eol: string; indent: string } | null
   problems: Problem[]
@@ -134,7 +147,8 @@ export const useStore = create<State>(() => ({
   editing: null,
 
   tabs: [],
-  activeId: null,
+  groups: [{ id: 1, tabs: [], activeId: null, preview: null, size: 1000 }],
+  activeGroup: 1,
   cursor: { line: 1, col: 1, selected: 0 },
   docInfo: null,
   problems: [],
@@ -164,6 +178,9 @@ export const useStore = create<State>(() => ({
 
 export const get = useStore.getState
 export const set = useStore.setState
+
+/** Aba visível na divisão em uso. */
+export const activeIdOf = (s: State): string | null => s.groups.find((g) => g.id === s.activeGroup)?.activeId ?? null
 
 let toastId = 0
 export function notify(text: string, type: 'info' | 'error' = 'info'): void {

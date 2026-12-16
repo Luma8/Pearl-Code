@@ -13,7 +13,8 @@ interface Item {
   hint?: string
   icon?: string
   hits: number[]
-  run: () => void
+  /** `aside`: abrir na outra divisão. */
+  run: (aside: boolean) => void
 }
 
 const LIMIT = 80
@@ -39,8 +40,8 @@ function rank<T>(items: T[], query: string, text: (item: T) => string): { item: 
 function fileItems(files: string[], query: string): Item[] {
   const { root, tabs } = get()
   const [, name, line, col] = /^(.*?)(?::(\d+)(?::(\d+))?)?$/.exec(query)!
-  const open = (path: string) =>
-    attempt(() => openFile(path, line ? { at: { line: Number(line), col: Number(col ?? 1) } } : {}))
+  const open = (path: string, aside: boolean) =>
+    attempt(() => openFile(path, { aside, at: line ? { line: Number(line), col: Number(col ?? 1) } : undefined }))
   const item = (rel: string, path: string, hits: number[]): Item => {
     const start = rel.length - basename(rel).length
     return {
@@ -48,7 +49,7 @@ function fileItems(files: string[], query: string): Item[] {
       detail: rel.slice(0, Math.max(0, start - 1)),
       icon: rel,
       hits: hits.filter((h) => h >= start).map((h) => h - start),
-      run: () => open(path)
+      run: (aside) => open(path, aside)
     }
   }
   // Sem texto digitado, os arquivos já abertos vêm primeiro.
@@ -110,7 +111,7 @@ export function PaletteBox({ palette }: { palette: Palette }) {
         detail: [item.container, relative(item.path)].filter(Boolean).join(' · '),
         icon: item.path,
         hits,
-        run: () => attempt(() => openFile(item.path, { at: item }))
+        run: (aside) => attempt(() => openFile(item.path, { aside, at: item }))
       }))
     if (mode === 'line') {
       const model = getEditor().getModel()
@@ -142,10 +143,10 @@ export function PaletteBox({ palette }: { palette: Palette }) {
     set({ palette: null })
     if (refocus) restore.current?.focus()
   }
-  const choose = (item?: Item) => {
+  const choose = (item?: Item, aside = false) => {
     if (!item) return
     close(true)
-    item.run()
+    item.run(aside)
   }
 
   const empty =
@@ -184,7 +185,7 @@ export function PaletteBox({ palette }: { palette: Palette }) {
             const move = (step: number) => setIndex((i) => (items.length ? (i + step + items.length) % items.length : 0))
             if (e.key === 'ArrowDown') move(1)
             else if (e.key === 'ArrowUp') move(-1)
-            else if (e.key === 'Enter') choose(items[index])
+            else if (e.key === 'Enter') choose(items[index], e.ctrlKey || e.metaKey)
             else if (e.key === 'Escape') close(true)
             else return
             e.preventDefault()
@@ -194,7 +195,7 @@ export function PaletteBox({ palette }: { palette: Palette }) {
         {items.length ? (
           <ul ref={list} id="palette-list" role="listbox">
             {items.map((item, i) => (
-              <li key={i} id={`palette-${i}`} role="option" aria-selected={i === index} onMouseMove={() => setIndex(i)} onClick={() => choose(item)}>
+              <li key={i} id={`palette-${i}`} role="option" aria-selected={i === index} onMouseMove={() => setIndex(i)} onClick={(e) => choose(item, e.ctrlKey || e.metaKey)}>
                 {item.icon && <FileIcon name={basename(item.icon)} />}
                 <span className="label"><Highlighted text={item.label} hits={item.hits} /></span>
                 {item.detail && <span className="dir">{item.detail}</span>}

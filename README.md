@@ -22,7 +22,7 @@ e rode `node --test tests/app.test.mjs`. Com `SHOTS=<pasta>`, os testes salvam i
 - `src/preload/`: a única ponte entre a interface e o sistema.
 - `src/renderer/src/`
   - `commands.ts`: todos os comandos, menus e atalhos.
-  - `editor.ts`: abas, documentos, salvar e comparar.
+  - `editor.ts`: abas, documentos, divisões, salvar e comparar. Toda mudança nas divisões passa por `setGroups`.
   - `workspace.ts`: pasta aberta, árvore, busca e Git.
   - `lsp.ts`: inteligência de código (definição, referências, erros, renomear) pelo protocolo LSP.
   - `models.ts`: arquivos carregados só para consulta, sem aba.

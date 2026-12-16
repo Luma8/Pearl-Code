@@ -2,7 +2,7 @@ import { ArrowDown, ArrowUp, FileInput, GitBranch, Minus, Plus, Undo2 } from 'lu
 import type { GitChange } from '../../../shared/types'
 import { run } from '../commands'
 import { openDiff, openFile } from '../editor'
-import { attempt, basename, set, useStore } from '../store'
+import { activeIdOf, attempt, basename, set, useStore } from '../store'
 import { gitDiscard, gitStage, gitUnstage } from '../workspace'
 import { FileIcon } from './FileIcon'
 
@@ -17,7 +17,7 @@ const STATUS: Record<string, string> = {
 }
 
 function Section({ title, items, staged }: { title: string; items: GitChange[]; staged: boolean }) {
-  const activeId = useStore((s) => s.activeId)
+  const activeId = useStore(activeIdOf)
   if (!items.length) return null
   return (
     <section className="changes">

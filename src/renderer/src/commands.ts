@@ -62,13 +62,15 @@ const list: Command[] = [
     title: 'Fechar aba',
     key: 'Ctrl+W',
     run: () => {
-      const { activeId } = get()
-      if (activeId) return ed.closeTabs([activeId])
+      const id = ed.activeId()
+      if (id) return ed.closeTabs([id], get().activeGroup)
     }
   },
   { id: 'tab.closeAll', title: 'Fechar todas as abas', run: () => ed.closeTabs(get().tabs.map((t) => t.id)) },
   { id: 'tab.next', title: 'Próxima aba', key: 'Ctrl+Tab', run: () => ed.cycleTab(1) },
   { id: 'tab.previous', title: 'Aba anterior', key: 'Ctrl+Shift+Tab', run: () => ed.cycleTab(-1) },
+  { id: 'tab.moveRight', title: 'Mover aba para a direita', key: 'Ctrl+Alt+→', run: () => ed.moveActiveTab('right') },
+  { id: 'tab.moveLeft', title: 'Mover aba para a esquerda', key: 'Ctrl+Alt+←', run: () => ed.moveActiveTab('left') },
   { id: 'window.close', title: 'Fechar janela', key: 'Alt+F4', run: () => call('app:closeWindow') },
 
   { id: 'edit.undo', title: 'Desfazer', key: 'Ctrl+Z', run: () => ed.trigger('undo') },
@@ -89,6 +91,7 @@ const list: Command[] = [
   { id: 'go.back', title: 'Voltar', key: 'Alt+←', run: () => ed.navigate('back') },
   { id: 'go.forward', title: 'Avançar', key: 'Alt+→', run: () => ed.navigate('forward') },
   { id: 'go.definition', title: 'Ir para definição', key: 'F12', run: () => ed.trigger('editor.action.revealDefinition') },
+  { id: 'go.definitionAside', title: 'Abrir definição ao lado', key: 'Ctrl+K F12', run: ed.definitionAside },
   { id: 'go.references', title: 'Mostrar referências', key: 'Shift+F12', run: () => ed.trigger('editor.action.goToReferences') },
 
   { id: 'go.implementation', title: 'Ir para implementação', key: 'Ctrl+F12', run: () => ed.trigger('editor.action.goToImplementation') },
@@ -110,6 +113,10 @@ const list: Command[] = [
     }
   },
   { id: 'view.git', title: 'Mostrar controle de versão', key: 'Ctrl+Shift+G', run: () => showView('git') },
+  { id: 'view.split', title: 'Dividir editor', key: 'Ctrl+\\', run: () => ed.split() },
+  { id: 'view.group1', title: 'Focar a primeira divisão', key: 'Ctrl+1', run: () => ed.focusGroupAt(0) },
+  { id: 'view.group2', title: 'Focar a segunda divisão', key: 'Ctrl+2', run: () => ed.focusGroupAt(1) },
+  { id: 'view.group3', title: 'Focar a terceira divisão', key: 'Ctrl+3', run: () => ed.focusGroupAt(2) },
   { id: 'view.sidebar', title: 'Alternar barra lateral', key: 'Ctrl+B', run: () => set((s) => ({ sidebar: s.sidebar ? null : 'explorer', reading: false })) },
   { id: 'view.reading', title: 'Alternar modo leitura', key: 'F9', run: () => set((s) => ({ reading: !s.reading })) },
   { id: 'view.problems', title: 'Alternar problemas', key: 'Ctrl+Shift+M', run: () => set((s) => ({ panel: s.panel === 'problems' ? null : 'problems', reading: false })) },
@@ -216,7 +223,7 @@ bindings.set('Ctrl+Shift+=', 'view.zoomIn')
 bindings.set('Ctrl+F4', 'tab.close')
 
 // Dentro do terminal estas teclas pertencem ao shell.
-const SHELL_KEYS = new Set(['Ctrl+N', 'Ctrl+O', 'Ctrl+S', 'Ctrl+W', 'Ctrl+B', 'Ctrl+G', 'Ctrl+K', 'Ctrl+0', 'Ctrl+T', 'Alt+Z', 'Alt+←', 'Alt+→'])
+const SHELL_KEYS = new Set(['Ctrl+N', 'Ctrl+O', 'Ctrl+S', 'Ctrl+W', 'Ctrl+B', 'Ctrl+G', 'Ctrl+K', 'Ctrl+0', 'Ctrl+T', 'Ctrl+\\', 'Alt+Z', 'Alt+←', 'Alt+→'])
 
 function chordOf(event: KeyboardEvent): string {
   let key = event.key

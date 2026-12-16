@@ -7,6 +7,7 @@ import { EditorArea } from './components/EditorArea'
 import { Menu } from './components/Menu'
 import { PaletteBox } from './components/Palette'
 import { Panel } from './components/Panel'
+import { Resizer } from './components/Resizer'
 import { SearchView } from './components/SearchView'
 import { StatusBar } from './components/StatusBar'
 import { TitleBar } from './components/TitleBar'
@@ -44,42 +45,6 @@ function ActivityBar() {
         <Gear size={20} strokeWidth={1.6} />
       </button>
     </nav>
-  )
-}
-
-/** Divisória arrastável; também responde às setas do teclado. */
-export function Resizer({ axis, value, min, max, onChange, invert }: {
-  axis: 'x' | 'y'
-  value: number
-  min: number
-  max: number
-  onChange: (value: number) => void
-  invert?: boolean
-}) {
-  const start = useRef({ at: 0, value: 0 })
-  const apply = (next: number) => onChange(Math.round(Math.min(max, Math.max(min, next))))
-  const sign = invert ? -1 : 1
-  return (
-    <div
-      className={`resizer ${axis}`}
-      role="separator"
-      tabIndex={0}
-      aria-label="Redimensionar"
-      aria-orientation={axis === 'x' ? 'vertical' : 'horizontal'}
-      aria-valuenow={value}
-      onPointerDown={(e) => {
-        start.current = { at: axis === 'x' ? e.clientX : e.clientY, value }
-        e.currentTarget.setPointerCapture(e.pointerId)
-      }}
-      onPointerMove={(e) => {
-        if (!e.currentTarget.hasPointerCapture(e.pointerId)) return
-        apply(start.current.value + sign * ((axis === 'x' ? e.clientX : e.clientY) - start.current.at))
-      }}
-      onKeyDown={(e) => {
-        if (e.key === (axis === 'x' ? 'ArrowRight' : 'ArrowDown')) apply(value + sign * 20)
-        if (e.key === (axis === 'x' ? 'ArrowLeft' : 'ArrowUp')) apply(value - sign * 20)
-      }}
-    />
   )
 }
 

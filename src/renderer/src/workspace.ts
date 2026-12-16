@@ -1,5 +1,5 @@
 import type { GitChange, SearchOptions, Settings } from '../../shared/types'
-import { checkDisk, closeTabs, confirmDiscard, openFile, pathRenamed, refreshDiffs } from './editor'
+import { checkDisk, closeTabs, confirmDiscard, openFile, pathRenamed, refreshDiffs, restoreGroups, type SavedGroup } from './editor'
 import { filesChanged, restartLanguageServers } from './lsp'
 import { releaseReference } from './models'
 import { monaco } from './monaco'
@@ -45,22 +45,25 @@ export async function loadFolder(): Promise<void> {
   const saved = settings['workbench.restoreSession'] ? localStorage.getItem(sessionKey(root)) : null
   void refreshGit()
   if (!saved) return
-  const { tabs, active, expanded } = JSON.parse(saved) as { tabs: string[]; active: string | null; expanded: string[] }
+  const session = JSON.parse(saved) as { groups?: SavedGroup[]; activeGroup?: number; tabs?: string[]; active?: string | null; expanded: string[] }
+  // Antes das divisões, a sessão guardava uma lista única de abas.
+  const groups = session.groups ?? [{ tabs: session.tabs ?? [], active: session.active ?? null, size: 1000 }]
   // Pastas de cima primeiro; as apagadas desde a última vez são ignoradas.
-  for (const dir of expanded.sort()) await expand(dir).catch(() => {})
-  for (const path of tabs) await openFile(path, { focus: false }).catch(() => {})
-  if (active && get().tabs.some((t) => t.id === active)) set({ activeId: active, selected: active })
+  for (const dir of session.expanded.sort()) await expand(dir).catch(() => {})
+  await restoreGroups(groups, session.activeGroup ?? 0)
 }
 
 let sessionTimer: ReturnType<typeof setTimeout>
 function saveSession(): void {
-  const { root, tabs, activeId, expanded } = get()
+  const { root, tabs, groups, activeGroup, expanded } = get()
   if (!root) return
+  const files = new Set(tabs.filter((t) => t.path && !t.diff).map((t) => t.id))
+  const kept = groups.map((g) => ({ ...g, tabs: g.tabs.filter((id) => files.has(id)) })).filter((g) => g.tabs.length)
   localStorage.setItem(
     sessionKey(root),
     JSON.stringify({
-      tabs: tabs.filter((t) => t.path && !t.diff).map((t) => t.path),
-      active: activeId,
+      groups: kept.map((g): SavedGroup => ({ tabs: g.tabs, active: g.activeId, size: g.size })),
+      activeGroup: Math.max(0, kept.findIndex((g) => g.id === activeGroup)),
       expanded: Object.keys(expanded)
     })
   )
@@ -69,7 +72,7 @@ function saveSession(): void {
 export function trackSession(): void {
   useStore.subscribe((s, previous) => {
     if (!s.root || s.root !== previous.root) return
-    if (s.tabs === previous.tabs && s.activeId === previous.activeId && s.expanded === previous.expanded) return
+    if (s.groups === previous.groups && s.activeGroup === previous.activeGroup && s.expanded === previous.expanded) return
     clearTimeout(sessionTimer)
     sessionTimer = setTimeout(saveSession, 400)
   })

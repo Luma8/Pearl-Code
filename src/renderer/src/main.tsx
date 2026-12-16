@@ -5,7 +5,7 @@ import '@fontsource/jetbrains-mono/700.css'
 import { createRoot } from 'react-dom/client'
 import { App } from './App'
 import { installKeybindings } from './commands'
-import { confirmDiscard, openFile } from './editor'
+import { confirmDiscard, connectEditors, openFile } from './editor'
 import { attempt, call, canonical, get, notify, set } from './store'
 import { connectLanguageServers } from './lsp'
 import { connectTerminals } from './terminals'
@@ -21,6 +21,7 @@ async function start(): Promise<void> {
   // Monaco mede a largura das letras ao iniciar; a fonte precisa estar pronta.
   await Promise.all([setupMonaco(initial.settings['workbench.theme']), document.fonts.load('14px "JetBrains Mono"')])
 
+  connectEditors()
   connectTerminals()
   connectLanguageServers()
   watchDisk()

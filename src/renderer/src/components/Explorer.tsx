@@ -123,6 +123,7 @@ export function Explorer() {
       { label: 'Copiar caminho', run: () => copy(entry?.path ?? root) },
       ...(entry
         ? [
+            ...(entry.dir ? [] : [{ label: 'Abrir ao lado', run: () => attempt(() => openFile(entry.path, { aside: true })) }]),
             { label: 'Copiar caminho relativo', run: () => copy(relative(entry.path)) },
             null,
             { label: 'Renomear', key: 'F2', run: () => set({ editing: { type: 'rename', path: entry.path } }) },

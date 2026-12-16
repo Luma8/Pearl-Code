@@ -247,13 +247,21 @@ mark { background: var(--mark); color: var(--text); border-radius: 2px; }
 .change:hover .actions, .change:focus-within .actions { display: flex; }
 
 /* ---------- editor ---------- */
-.editor-area { flex: 1; min-height: 0; display: flex; flex-direction: column; position: relative; }
-.tabs { display: flex; height: 36px; flex: none; background: var(--side); overflow-x: auto; overflow-y: hidden; border-bottom: 1px solid var(--border); }
+.editor-area { flex: 1; min-height: 0; display: flex; position: relative; }
+.group { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; }
+.tabs-row { display: flex; height: 36px; flex: none; background: var(--side); border-bottom: 1px solid var(--border); }
+.tabs-row .split { flex: none; width: 34px; display: grid; place-items: center; border-radius: 0; color: var(--muted); }
+.tabs-row .split:hover { background: var(--hover); color: var(--text); }
+.tabs { flex: 1; min-width: 0; display: flex; overflow-x: auto; overflow-y: hidden; }
 .tabs::-webkit-scrollbar { height: 0; }
 .tab { position: relative; display: flex; align-items: center; gap: 6px; padding: 0 6px 0 10px; max-width: 240px; flex: none; color: var(--muted); border-right: 1px solid var(--border); }
 .tab:hover { color: var(--text); }
 .tab[aria-selected='true'] { background: var(--bg); color: var(--text); }
 .tab[aria-selected='true']::before { content: ''; position: absolute; inset: 0 0 auto; height: 2px; background: var(--luma); }
+.group:not([data-active]) .tab[aria-selected='true'] { color: var(--muted); }
+.group:not([data-active]) .tab[aria-selected='true']::before { background: var(--border); }
+.tab[data-drop]::after { content: ''; position: absolute; inset: 0 auto 0 -1px; width: 2px; background: var(--accent); z-index: 1; }
+.tab[data-drop='after']::after { left: auto; right: 0; }
 .tab[data-preview] .label { font-style: italic; }
 .tab[data-deleted] .label { text-decoration: line-through; color: var(--c-red); }
 .tag { font-size: 11px; color: var(--accent); }
@@ -274,6 +282,11 @@ mark { background: var(--mark); color: var(--text); border-radius: 2px; }
 .code-host { position: absolute; inset: 0; visibility: hidden; transform: translateY(-300%); }
 .code-host[data-shown] { visibility: visible; transform: none; }
 [data-reading] .code-host { left: max(0px, (100% - 1080px) / 2); right: max(0px, (100% - 1080px) / 2); }
+.drop-zone { position: absolute; inset: 0; z-index: 20; }
+.drop-zone::after { content: ''; position: absolute; inset: 0; pointer-events: none; background: color-mix(in srgb, var(--accent) 16%, transparent); border: 1px solid var(--accent); opacity: 0; }
+.drop-zone[data-side]::after { opacity: 1; }
+.drop-zone[data-side='left']::after { right: 50%; }
+.drop-zone[data-side='right']::after { left: 50%; }
 .exit-reading { position: absolute; right: 22px; bottom: 16px; z-index: 6; background: var(--raised); border: 1px solid var(--border); padding: 6px 12px; color: var(--muted); opacity: 0.75; }
 .exit-reading:hover { opacity: 1; color: var(--text); }
 .image-view { height: 100%; display: grid; place-content: center; justify-items: center; gap: 12px; color: var(--muted); padding: 24px; }

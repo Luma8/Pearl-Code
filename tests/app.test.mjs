@@ -50,7 +50,7 @@ const answer = (response, filePath) =>
 const shot = async (name) => shots && (await page.screenshot({ path: join(shots, `${name}.png`) }))
 const row = (name) => page.locator('.tree-row', { has: page.getByText(name, { exact: true }) })
 const tab = (name) => page.locator('.tab', { has: page.getByText(name, { exact: true }) })
-const code = () => page.locator('.code-host[data-shown] .view-lines').last()
+const code = () => page.locator('.group[data-active] .code-host[data-shown] .view-lines').last()
 const status = () => page.locator('.statusbar')
 const until = async (check, message) => {
   const end = Date.now() + 10_000
@@ -66,7 +66,7 @@ async function quickOpen(text) {
   await page.locator('.palette input').fill(text)
   const name = await page.locator('.palette li[aria-selected="true"] .label').innerText()
   await page.keyboard.press('Enter')
-  await page.locator('.tab[aria-selected="true"]', { hasText: name }).waitFor()
+  await page.locator('.group[data-active] .tab[aria-selected="true"]', { hasText: name }).waitFor()
 }
 async function command(text) {
   await page.keyboard.press('Control+Shift+P')
@@ -298,6 +298,10 @@ test('"Sem título" pede um destino ao salvar', async () => {
   await tab('script.py').waitFor()
   await status().getByText('Python').waitFor()
   assert.equal(read('script.py'), 'print("oi")')
+  // O foco continua no editor, no mesmo ponto.
+  await page.keyboard.type(' # fim')
+  await page.keyboard.press('Control+s')
+  await until(() => read('script.py') === 'print("oi") # fim', 'deveria continuar editando depois de salvar')
 })
 
 /** Põe o cursor sobre a primeira ocorrência de um texto, pela busca do editor. */
@@ -311,7 +315,7 @@ async function caretAt(text) {
   await status().getByText(/selecionados/).waitFor()
   await page.keyboard.press('Escape')
 }
-const active = (name) => page.locator('.tab[aria-selected="true"]', { hasText: name })
+const active = (name) => page.locator('.group[data-active] .tab[aria-selected="true"]', { hasText: name })
 
 test('vai para a definição em arquivo fechado e volta', async () => {
   await page.keyboard.press('Control+Shift+P')
@@ -400,14 +404,120 @@ test('entende Python', async () => {
   await active('total.py').waitFor()
 })
 
+const group = (index) => page.locator('.group').nth(index)
+const groupCount = (n) => until(async () => (await page.locator('.group').count()) === n, `deveria haver ${n} divisão(ões)`)
+const namesIn = (index) => group(index).locator('.tab .label').allInnerTexts()
+const textIn = async (index) => (await group(index).locator('.code-host[data-shown] .view-lines').last().innerText()).replace(/\u00a0/g, ' ')
+
+test('divide o editor e edita o mesmo arquivo dos dois lados', async () => {
+  await command('fechar todas as abas')
+  await until(async () => !(await page.locator('.tab').count()), 'todas as abas deveriam fechar')
+  await quickOpen('README.md')
+  await page.keyboard.press('Control+\\')
+  await groupCount(2)
+  assert.deepEqual([await namesIn(0), await namesIn(1)], [['README.md'], ['README.md']])
+  await typeAtEnd('lado direito')
+  await until(async () => (await textIn(0)).includes('lado direito'), 'a edição deveria aparecer na outra divisão')
+  assert.equal(await page.locator('.tab[data-dirty]').count(), 2)
+
+  // Fechar um lado não pergunta nada, porque o arquivo continua aberto no outro.
+  await answer(2)
+  await page.keyboard.press('Control+w')
+  await groupCount(1)
+  assert.equal(await page.locator('.tab[data-dirty]').count(), 1)
+  await page.keyboard.press('Control+s')
+  await until(() => read('README.md').includes('lado direito'), 'deveria salvar')
+})
+
+test('cada divisão tem suas abas, seu cursor e seu foco', async () => {
+  await page.keyboard.press('Control+p')
+  await page.locator('.palette input').fill('uso.py')
+  await page.locator('.palette li', { hasText: 'uso.py' }).waitFor()
+  await page.keyboard.press('Control+Enter')
+  await groupCount(2)
+  await active('uso.py').waitFor()
+  assert.deepEqual([await namesIn(0), await namesIn(1)], [['README.md'], ['uso.py']])
+  await status().getByText('Python').waitFor()
+  await page.keyboard.press('Control+1')
+  await status().getByText('Markdown').waitFor()
+  await page.keyboard.press('Control+End')
+  await page.keyboard.press('Control+2')
+  await status().getByText('Ln 1, Col 1').waitFor()
+  await quickOpen('total.py')
+  assert.deepEqual([await namesIn(0), await namesIn(1)], [['README.md'], ['uso.py', 'total.py']])
+  await group(0).locator('.view-lines').last().click()
+  await status().getByText('Markdown').waitFor()
+})
+
+test('move e arrasta abas entre as divisões', async () => {
+  await page.keyboard.press('Control+2')
+  await page.keyboard.press('Control+Alt+ArrowLeft')
+  await until(async () => (await namesIn(0)).length === 2, 'a aba deveria ir para a esquerda')
+  assert.deepEqual([await namesIn(0), await namesIn(1)], [['README.md', 'total.py'], ['uso.py']])
+
+  const strip = (i, name) => group(i).locator('.tab', { hasText: name })
+  await strip(0, 'total.py').dragTo(strip(0, 'README.md'), { targetPosition: { x: 5, y: 15 } })
+  await until(async () => (await namesIn(0))[0] === 'total.py', 'arrastar deveria reordenar')
+  // Última aba de um lado: a divisão some.
+  await strip(1, 'uso.py').dragTo(group(0).locator('.editor-stack'))
+  await groupCount(1)
+  assert.deepEqual((await namesIn(0)).sort(), ['README.md', 'total.py', 'uso.py'])
+  // Borda direita: cria uma divisão.
+  const box = await group(0).locator('.editor-stack').boundingBox()
+  await strip(0, 'uso.py').dragTo(group(0).locator('.editor-stack'), { targetPosition: { x: box.width - 30, y: 200 } })
+  await groupCount(2)
+  assert.deepEqual(await namesIn(1), ['uso.py'])
+  // Arquivo da árvore.
+  await page.keyboard.press('Control+Shift+E')
+  await row('config.json').dragTo(group(0).locator('.editor-stack'))
+  await active('config.json').waitFor()
+  assert.ok((await namesIn(0)).includes('config.json'))
+  assert.equal(await page.locator('.drop-zone').count(), 0)
+})
+
+test('abre a definição ao lado e volta', async () => {
+  await page.keyboard.press('Control+1')
+  await quickOpen('Carrinho.tsx')
+  await caretAt('calcularTotal')
+  await page.keyboard.press('Control+k')
+  await page.keyboard.press('F12')
+  await group(1).locator('.tab[aria-selected="true"]', { hasText: 'carrinho.ts' }).waitFor()
+  await status().getByText('Ln 10, Col 17').waitFor()
+  assert.equal(await group(0).locator('.tab[aria-selected="true"] .label').innerText(), 'Carrinho.tsx')
+  await shot('12-dividido')
+  await page.keyboard.press('Alt+ArrowLeft')
+  await active('Carrinho.tsx').waitFor()
+  await groupCount(2)
+})
+
+test('limita a três divisões e redimensiona', async () => {
+  const widths = () => page.locator('.group').evaluateAll((all) => all.map((g) => Math.round(g.getBoundingClientRect().width)))
+  const [before] = await widths()
+  const bar = await page.locator('.editor-area .resizer').boundingBox()
+  await page.mouse.move(bar.x, bar.y + 200)
+  await page.mouse.down()
+  await page.mouse.move(bar.x + 120, bar.y + 200, { steps: 4 })
+  await page.mouse.up()
+  const [left, right] = await widths()
+  assert.ok(Math.abs(left - before - 120) < 4, `a divisória deveria seguir o mouse: ${before} → ${left}`)
+  await page.keyboard.press('Control+\\')
+  await groupCount(3)
+  await page.keyboard.press('Control+\\')
+  await page.getByText('até 3 divisões').waitFor()
+  await groupCount(3)
+  await page.keyboard.press('Control+w')
+  await groupCount(2)
+  assert.ok(left > right)
+})
+
 test('reabre a pasta e as abas na próxima execução', async () => {
-  const names = await page.locator('.tab .label').allInnerTexts()
+  const before = [await namesIn(0), await namesIn(1)]
   await new Promise((r) => setTimeout(r, 600))
   await answer(1)
   await app.close()
   await launch()
-  await tab('total.py').waitFor()
-  await until(async () => (await page.locator('.tab').count()) >= names.length - 1, 'as abas deveriam voltar')
+  await groupCount(2)
+  assert.deepEqual([await namesIn(0), await namesIn(1)], before)
   await status().getByText('main').waitFor()
 })
 
