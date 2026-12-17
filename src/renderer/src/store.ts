@@ -127,6 +127,10 @@ export interface State {
   git: GitStatus | null
   commitMessage: string
   gitBusy: string | null
+  /** Tarefa demorada do processo principal, como um download. */
+  busy: string | null
+  /** Projeto de Roblox da pasta e a sincronização com o Studio. */
+  rojo: { project: string | null; address: string | null; starting: boolean }
 
   palette: Palette | null
   menu: { x: number; y: number; items: (MenuItem | null)[] } | null
@@ -170,6 +174,8 @@ export const useStore = create<State>(() => ({
   git: null,
   commitMessage: '',
   gitBusy: null,
+  busy: null,
+  rojo: { project: null, address: null, starting: false },
 
   palette: null,
   menu: null,

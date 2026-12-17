@@ -105,7 +105,7 @@ export interface FsChange {
   git: boolean
 }
 
-export type LanguageServerId = 'typescript' | 'python'
+export type LanguageServerId = 'typescript' | 'python' | 'luau' | 'csharp'
 
 /** Mensagem JSON-RPC, sem o campo "jsonrpc". */
 export interface LspMessage {
@@ -168,9 +168,19 @@ export interface Requests {
   'term:write': (id: number, data: string) => void
   'term:resize': (id: number, cols: number, rows: number) => void
   'term:kill': (id: number) => void
-  'lsp:start': (server: LanguageServerId) => number
+  /** Devolve null se a pessoa preferiu não ativar a linguagem. */
+  'lsp:start': (server: LanguageServerId) => number | null
   'lsp:send': (id: number, message: LspMessage) => void
   'lsp:stop': (id: number) => void
+  'csharp:askAgain': () => void
+  'roblox:project': () => string | null
+  'roblox:sourcemap': () => string | null
+  'roblox:create': (dir: string) => void
+  'roblox:installPlugin': () => void
+  'roblox:format': (path: string, text: string, tabSize: number, spaces: boolean) => string
+  /** Liga a sincronização com o Studio e devolve o endereço. */
+  'rojo:start': () => string
+  'rojo:stop': () => void
 }
 
 /** Avisos main → renderer. */
@@ -182,6 +192,10 @@ export interface Events {
   'term:exit': { id: number; code: number }
   'lsp:message': { id: number; message: LspMessage }
   'lsp:exit': number
+  /** O que está sendo feito em segundo plano, para a barra de status. */
+  'app:busy': string | null
+  /** A sincronização parou sem ninguém pedir. */
+  'rojo:stopped': string
   'app:closeRequest': null
   'app:openFiles': string[]
   'app:focus': null

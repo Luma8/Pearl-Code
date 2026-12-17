@@ -3,6 +3,7 @@ import { checkDisk, closeTabs, confirmDiscard, openFile, pathRenamed, refreshDif
 import { filesChanged, restartLanguageServers } from './lsp'
 import { releaseReference } from './models'
 import { monaco } from './monaco'
+import { detectProject } from './roblox'
 import { basename, call, canonical, dirname, get, isInside, joinPath, notify, set, useStore } from './store'
 import { killTerminals } from './terminals'
 
@@ -28,7 +29,7 @@ export async function closeFolder(): Promise<void> {
 
 async function leaveFolder(): Promise<void> {
   // Zera a raiz antes de fechar as abas, para a sessão salva da pasta continuar intacta.
-  set({ root: null, tree: {}, expanded: {}, selected: null, editing: null, git: null, searchResult: null, commitMessage: '' })
+  set({ root: null, tree: {}, expanded: {}, selected: null, editing: null, git: null, searchResult: null, commitMessage: '', rojo: { project: null, address: null, starting: false } })
   set((s) => ({ tabs: s.tabs.map((t) => ({ ...t, dirty: false })) }))
   await closeTabs(get().tabs.map((t) => t.id))
   killTerminals()
@@ -41,7 +42,7 @@ export async function loadFolder(): Promise<void> {
   const { root, settings } = get()
   if (!root) return
   document.title = `${basename(root)} — Pearl Code`
-  await loadDir(root)
+  await Promise.all([loadDir(root), detectProject()])
   const saved = settings['workbench.restoreSession'] ? localStorage.getItem(sessionKey(root)) : null
   void refreshGit()
   if (!saved) return
@@ -206,6 +207,7 @@ export function watchDisk(): void {
       const known = changes.map((c) => canonical(c.path))
       if (known.length || overflow) {
         fileList = null
+        if (overflow || known.some((path) => path.endsWith('.project.json'))) await detectProject()
         await refreshTree(overflow ? Object.keys(get().tree) : new Set(known.map(dirname)))
         await checkDisk(overflow ? undefined : known)
       }

@@ -8,6 +8,7 @@ import JsonWorker from 'monaco-editor/language/json/json.worker.js?worker'
 import { createHighlighterCore, type HighlighterCore, type LanguageRegistration } from 'shiki/core'
 import { createOnigurumaEngine } from 'shiki/engine/oniguruma'
 import { INITIAL, type StateStack } from 'shiki/textmate'
+import { get } from './store'
 import { codeTheme, editorColors, type ThemeName } from './themes'
 
 export { monaco }
@@ -53,6 +54,7 @@ const grammars: Record<string, [name: string, load: Loader]> = {
   php: ['php', () => import('@shikijs/langs/php')],
   ruby: ['ruby', () => import('@shikijs/langs/ruby')],
   lua: ['lua', () => import('@shikijs/langs/lua')],
+  luau: ['luau', () => import('@shikijs/langs/luau')],
   perl: ['perl', () => import('@shikijs/langs/perl')],
   r: ['r', () => import('@shikijs/langs/r')],
   scala: ['scala', () => import('@shikijs/langs/scala')],
@@ -86,6 +88,7 @@ const extraLanguages: (monaco.languages.ILanguageExtensionPoint & { comment?: st
   { id: 'prisma', extensions: ['.prisma'], aliases: ['Prisma'], comment: '//' },
   { id: 'haskell', extensions: ['.hs'], aliases: ['Haskell'], comment: '--' },
   { id: 'zig', extensions: ['.zig'], aliases: ['Zig'], comment: '//' },
+  { id: 'luau', extensions: ['.luau'], aliases: ['Luau'], comment: '--', block: ['--[[', ']]'] },
   { id: 'diff', extensions: ['.diff', '.patch'], aliases: ['Diff'] }
 ]
 
@@ -152,6 +155,12 @@ export async function setupMonaco(theme: ThemeName): Promise<void> {
       autoClosingPairs: ['{}', '[]', '()', '""', "''"].map(([open, close]) => ({ open, close }))
     })
   }
+  // Recuo automático depois de "then", "do" e "function", e de volta no "end".
+  const indentationRules = {
+    increaseIndentPattern: /^((?!--).)*(\b(else|function|then|do|repeat)\b((?!\b(end|until)\b).)*|\{\s*)$/,
+    decreaseIndentPattern: /^\s*((\b(elseif|else|end|until)\b)|\}|\))/
+  }
+  for (const id of ['lua', 'luau']) monaco.languages.setLanguageConfiguration(id, { indentationRules })
   monaco.languages.register({ id: 'json', filenames: ['.prettierrc', '.eslintrc', '.babelrc'] })
 
   for (const [languageId, [grammar, load]] of Object.entries(grammars))
@@ -178,6 +187,8 @@ export async function setupMonaco(theme: ThemeName): Promise<void> {
 export function languageOf(path: string): string {
   const name = path.split(/[\\/]/).at(-1)!.toLowerCase()
   if (name.startsWith('.env')) return 'dotenv'
+  // Projetos de Roblox antigos usam .lua, mas o conteúdo é Luau.
+  if (name.endsWith('.lua') && get().rojo.project) return 'luau'
   let best = { id: 'plaintext', length: 0 }
   for (const language of monaco.languages.getLanguages()) {
     if (language.filenames?.some((f) => f.toLowerCase() === name)) return language.id

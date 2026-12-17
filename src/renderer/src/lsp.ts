@@ -10,9 +10,11 @@ type Token = monaco.CancellationToken
 
 const LANGUAGES: Record<LanguageServerId, string[]> = {
   typescript: ['typescript', 'javascript'],
-  python: ['python']
+  python: ['python'],
+  luau: ['luau'],
+  csharp: ['csharp']
 }
-const NAMES: Record<LanguageServerId, string> = { typescript: 'TypeScript', python: 'Python' }
+const NAMES: Record<LanguageServerId, string> = { typescript: 'TypeScript', python: 'Python', luau: 'Luau', csharp: 'C#' }
 
 const CONFIGURATION: Record<string, unknown> = {
   'python.analysis': {
@@ -23,6 +25,16 @@ const CONFIGURATION: Record<string, unknown> = {
   },
   python: {}
 }
+
+const luauConfiguration = (sourcemap: string | null): unknown => ({
+  platform: { type: 'roblox' },
+  sourcemap: { enabled: sourcemap !== null, autogenerate: false, sourcemapFile: sourcemap ?? 'sourcemap.json' },
+  // Com a sugestão por fragmento, o luau-lsp 1.71.0 perde os tipos de um módulo assim que ele é alterado.
+  completion: { enableFragmentAutocomplete: false, imports: { enabled: true } }
+})
+
+/** A pessoa preferiu não ativar esta linguagem: não é um erro. */
+class Declined extends Error {}
 
 // ---------------------------------------------------------------- conversões
 
@@ -64,7 +76,8 @@ const fromDiagnostic = (d: lsp.Diagnostic): monaco.editor.IMarkerData => ({
   severity: SEVERITIES[d.severity ?? 1],
   source: d.source,
   code: d.code === undefined ? undefined : String(d.code),
-  tags: d.tags as monaco.MarkerTag[] | undefined
+  // O servidor de C# também manda marcas próprias, que o editor não conhece.
+  tags: d.tags?.filter((tag) => tag === 1 || tag === 2) as monaco.MarkerTag[] | undefined
 })
 
 /** "typescript" não distingue JSX; o servidor precisa saber. */
@@ -92,7 +105,13 @@ class Client {
   /** Diagnósticos originais, que o servidor pede de volta para sugerir correções. */
   private diagnostics = new Map<string, lsp.Diagnostic[]>()
   private stopped = false
+  private configuration = CONFIGURATION
+  private sourcemap: string | null = null
+  private sourcemapTimer: ReturnType<typeof setTimeout> | undefined
   readonly ready: Promise<void>
+  private markLoaded = (): void => {}
+  /** O servidor de C# responde logo, mas só entende o código depois de carregar os projetos. */
+  readonly loaded = new Promise<void>((resolve) => (this.markLoaded = resolve))
 
   constructor(readonly server: LanguageServerId) {
     this.ready = this.start()
@@ -100,9 +119,12 @@ class Client {
 
   private async start(): Promise<void> {
     const { root } = get()
-    this.handle = await call('lsp:start', this.server)
-    if (this.stopped) return void call('lsp:stop', this.handle)
-    clients.set(this.handle, this)
+    if (this.server === 'luau') await this.refreshSourcemap()
+    const handle = await call('lsp:start', this.server)
+    if (handle === null) throw new Declined()
+    if (this.stopped) return void call('lsp:stop', handle)
+    this.handle = handle
+    clients.set(handle, this)
 
     const folder = root ? monaco.Uri.file(root).toString() : null
     const markup: lsp.MarkupKind[] = ['markdown', 'plaintext']
@@ -157,11 +179,35 @@ class Client {
     this.notify('initialized', {})
     for (const model of monaco.editor.getModels()) this.open(model)
     this.registerProviders()
+    if (this.server !== 'csharp') this.markLoaded()
+  }
+
+  /** Refaz o mapa do projeto de Roblox e avisa o servidor, que resolve os `require` por ele. */
+  private async refreshSourcemap(): Promise<void> {
+    try {
+      this.sourcemap = await call('roblox:sourcemap')
+    } catch (error) {
+      notify(`O Rojo não conseguiu ler o projeto: ${(error as Error).message}`, 'error')
+    }
+    this.configuration = { 'luau-lsp': luauConfiguration(this.sourcemap) }
+    if (!this.sourcemap || this.handle === null) return
+    // O servidor ignora avisos sobre arquivos fora da pasta; reler a configuração faz ele reler o mapa.
+    this.notify('workspace/didChangeConfiguration', { settings: null })
+    this.refreshDiagnostics()
+  }
+
+  projectFilesChanged(changes: FsChange['changes']): void {
+    // Editar um script não muda o mapa; criar, apagar ou mexer no arquivo de projeto muda.
+    const moved = changes.some((c) => (c.type !== 'changed' && !/[\\/]\.git([\\/]|$)/.test(c.path)) || c.path.endsWith('.project.json'))
+    if (this.server !== 'luau' || !moved) return
+    clearTimeout(this.sourcemapTimer)
+    this.sourcemapTimer = setTimeout(() => void this.refreshSourcemap(), 400)
   }
 
   stop(): void {
     this.stopped = true
     clearTimeout(this.diagnosticsTimer)
+    clearTimeout(this.sourcemapTimer)
     this.disposables.forEach((d) => d.dispose())
     for (const [model, { listener }] of this.documents) {
       listener.dispose()
@@ -205,12 +251,16 @@ class Client {
       return
     }
     if (method === 'textDocument/publishDiagnostics') this.show(params as lsp.PublishDiagnosticsParams)
+    else if (method === 'workspace/projectInitializationComplete') {
+      this.markLoaded()
+      this.refreshDiagnostics()
+    }
     if (id === undefined || id === null) return
 
     // Pedidos do servidor: precisam de resposta mesmo quando não há o que fazer.
     let answer: unknown = null
     if (method === 'workspace/configuration')
-      answer = (params as lsp.ConfigurationParams).items.map((item) => CONFIGURATION[item.section ?? ''] ?? null)
+      answer = (params as lsp.ConfigurationParams).items.map((item) => this.configuration[item.section ?? ''] ?? null)
     else if (method === 'workspace/applyEdit') answer = { applied: false }
     else if (method === 'workspace/diagnostic/refresh') this.refreshDiagnostics()
     if (this.handle !== null) void call('lsp:send', this.handle, { id, result: answer })
@@ -571,11 +621,12 @@ function ensure(server: LanguageServerId): Client {
   const client = new Client(server)
   active.set(server, client)
   setStatus(server, 'starting')
-  client.ready.then(
+  client.ready.then(() => client.loaded).then(
     () => active.get(server) === client && setStatus(server, 'ready'),
     (error: Error) => {
       if (active.get(server) !== client) return
       setStatus(server, 'failed')
+      if (error instanceof Declined) return notify(`${NAMES[server]} ficou só com as cores. Para ativar depois, use "C#: ativar nesta pasta".`)
       notify(`A inteligência de código para ${NAMES[server]} não iniciou: ${error.message}`, 'error')
     }
   )
@@ -600,6 +651,15 @@ export function restartLanguageServers(): void {
   monaco.editor.getModels().forEach(track)
 }
 
+/** Pergunta de novo sobre o C#, para quem recusou antes ou acabou de instalar o .NET. */
+export async function enableCsharp(): Promise<void> {
+  await call('csharp:askAgain')
+  active.get('csharp')?.stop()
+  active.delete('csharp')
+  if (!monaco.editor.getModels().some((m) => m.getLanguageId() === 'csharp')) return notify('Abra um arquivo .cs para ativar o C#.')
+  monaco.editor.getModels().forEach(track)
+}
+
 let reinstallTimer: ReturnType<typeof setTimeout>
 export function filesChanged({ changes, overflow }: FsChange): void {
   if (!active.size) return
@@ -615,6 +675,7 @@ export function filesChanged({ changes, overflow }: FsChange): void {
   const params = { changes: changes.map((c) => ({ uri: monaco.Uri.file(c.path).toString(), type: types[c.type] })) }
   for (const client of active.values()) {
     client.notify('workspace/didChangeWatchedFiles', params)
+    client.projectFilesChanged(changes)
     client.refreshDiagnostics()
   }
 }

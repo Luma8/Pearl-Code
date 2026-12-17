@@ -6,6 +6,8 @@ import { defaultSettings, type Settings } from '../shared/types'
 interface AppState {
   lastFolder: string | null
   recent: string[]
+  /** Pastas em que a pessoa aceitou executar as regras de compilação de projetos C#. */
+  trusted: string[]
   bounds: { width: number; height: number; x?: number; y?: number; maximized?: boolean }
 }
 
@@ -32,7 +34,7 @@ const write = (path: string, value: unknown): void => {
 let state: AppState | null = null
 export function getState(): AppState {
   if (!state) {
-    state = { lastFolder: null, recent: [], bounds: { width: 1280, height: 820 } }
+    state = { lastFolder: null, recent: [], trusted: [], bounds: { width: 1280, height: 820 } }
     try {
       Object.assign(state, JSON.parse(readFileSync(statePath(), 'utf8')))
     } catch {

@@ -2,14 +2,17 @@ import { app, BrowserWindow, dialog, ipcMain, Menu, protocol, session, shell, ty
 import type { ChildProcess } from 'node:child_process'
 import { statSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
-import { extname, join, resolve, sep } from 'node:path'
+import { basename, extname, join, resolve, sep } from 'node:path'
 import type { Events, Requests, Settings } from '../shared/types'
+import * as csharp from './csharp'
 import { decode } from './encoding'
 import * as files from './files'
 import * as git from './git'
 import { LanguageServers } from './lsp'
+import * as roblox from './roblox'
 import { listFiles, search } from './search'
-import { adoptOldProfile,
+import {
+  adoptOldProfile,
   ensureSettingsFile,
   getSettings,
   getState,
@@ -37,6 +40,7 @@ interface Session {
   search: ChildProcess | null
   terminals: Terminals
   languages: LanguageServers
+  rojo: roblox.RojoServer
   canClose: boolean
 }
 const sessions = new Map<number, Session>()
@@ -75,6 +79,7 @@ function openRoot(s: Session, path: string): string {
   const root = resolve(path)
   if (!isDir(root)) throw new Error('A pasta não existe mais.')
   s.stopWatching()
+  s.rojo.stop()
   s.root = root
   s.stopWatching = files.watchFolder(root, (change) => emit(s.win.webContents, 'fs:changed', change))
   rememberFolder(root)
@@ -118,6 +123,7 @@ function createWindow(folder: string | null, initialFiles: string[] = []): void 
       (server, message) => emit(win.webContents, 'lsp:message', { id: server, message }),
       (server) => emit(win.webContents, 'lsp:exit', server)
     ),
+    rojo: new roblox.RojoServer((error) => error && emit(win.webContents, 'rojo:stopped', error)),
     canClose: false
   }
   sessions.set(id, s)
@@ -144,6 +150,7 @@ function createWindow(folder: string | null, initialFiles: string[] = []): void 
     s.search?.kill()
     s.terminals.killAll()
     s.languages.stopAll()
+    s.rojo.stop()
     sessions.delete(id)
   })
 
@@ -173,6 +180,59 @@ const pick = async (s: Session, kind: 'openDirectory' | 'openFile'): Promise<str
   return result.canceled ? null : result.filePaths[0]
 }
 
+/** Mostra uma tarefa demorada na barra de status enquanto ela roda. */
+async function busy<T>(s: Session, label: string, task: Promise<T>): Promise<T> {
+  emit(s.win.webContents, 'app:busy', label)
+  try {
+    return await task
+  } finally {
+    emit(s.win.webContents, 'app:busy', null)
+  }
+}
+
+/** Pastas em que a pessoa recusou o C# nesta execução. */
+const declined = new Set<string>()
+/** Aceito para arquivos avulsos, sem pasta aberta: vale só até fechar o app. */
+let looseAllowed = false
+
+/**
+ * Para entender um projeto C#, o servidor executa as regras de compilação dele, e um projeto baixado
+ * pode trazer qualquer coisa ali. Por isso só roda nas pastas em que a pessoa disse que confia.
+ */
+async function enableCsharp(s: Session): Promise<boolean> {
+  const { root } = s
+  const key = root ?? ''
+  if (declined.has(key)) return false
+  const trusted = root ? getState().trusted.includes(root) : looseAllowed
+  const installed = csharp.isInstalled()
+  if (!trusted || !installed) {
+    const detail = [
+      !trusted && 'Entender um projeto C# executa as regras de compilação dele. Ative só se você confia em quem o criou.',
+      !installed &&
+        `Será baixado o servidor de C# da Microsoft (${csharp.DOWNLOAD_SIZE}, pelo NuGet, licença MIT). É uma versão de pré-lançamento.`
+    ].filter(Boolean)
+    const { response } = await dialog.showMessageBox(s.win, {
+      type: 'question',
+      title: 'Pearl Code',
+      message: root ? `Ativar sugestões e erros de C# em "${basename(root)}"?` : 'Ativar sugestões e erros de C#?',
+      detail: detail.join('\n\n'),
+      buttons: ['Ativar', 'Agora não'],
+      defaultId: 1,
+      cancelId: 1,
+      noLink: true
+    })
+    if (response !== 0) {
+      declined.add(key)
+      return false
+    }
+  }
+  await csharp.checkSdk()
+  if (!installed) await busy(s, 'Baixando o suporte a C#…', csharp.install())
+  if (!root) looseAllowed = true
+  else if (!trusted) updateState({ trusted: [...getState().trusted, root] })
+  return true
+}
+
 const handlers: Handlers = {
   'app:init': (s) => ({
     folder: s.root,
@@ -187,6 +247,7 @@ const handlers: Handlers = {
   'app:closeFolder': (s) => {
     s.stopWatching()
     s.stopWatching = () => {}
+    s.rojo.stop()
     s.root = null
     updateState({ lastFolder: null })
   },
@@ -271,9 +332,24 @@ const handlers: Handlers = {
   'term:write': (s, id, data) => s.terminals.write(id, data),
   'term:resize': (s, id, cols, rows) => s.terminals.resize(id, cols, rows),
   'term:kill': (s, id) => s.terminals.kill(id),
-  'lsp:start': (s, server) => s.languages.start(server, s.root),
+  'lsp:start': async (s, server) => {
+    const { root } = s
+    if (server === 'csharp' && !(await enableCsharp(s))) return null
+    if (server === 'luau') await busy(s, 'Preparando a API do Roblox…', roblox.prepareApi())
+    // A pasta pode ter sido trocada enquanto a pergunta ou o download aconteciam.
+    if (s.root !== root) return null
+    return s.languages.start(server, root)
+  },
   'lsp:send': (s, id, message) => s.languages.send(id, message),
-  'lsp:stop': (s, id) => s.languages.stop(id)
+  'lsp:stop': (s, id) => s.languages.stop(id),
+  'csharp:askAgain': (s) => void declined.delete(s.root ?? ''),
+  'roblox:project': (s) => (s.root ? roblox.projectFile(s.root) : null),
+  'roblox:sourcemap': (s) => (s.root ? roblox.sourcemap(s.root) : null),
+  'roblox:create': (_, dir) => roblox.createProject(dir),
+  'roblox:installPlugin': () => roblox.installPlugin(),
+  'roblox:format': (s, path, text, tabSize, spaces) => roblox.format(s.root, path, text, tabSize, spaces),
+  'rojo:start': (s) => s.rojo.start(needRoot(s)),
+  'rojo:stop': (s) => s.rojo.stop()
 }
 
 ipcMain.handle('pearl', (event, channel: keyof Requests, args: never[]) => {

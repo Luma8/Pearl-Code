@@ -8,7 +8,8 @@ export function Menu({ x, y, items, onClose }: { x: number; y: number; items: (M
   const [position, setPosition] = useState({ left: x, top: y })
 
   useLayoutEffect(() => {
-    const { width, height } = ref.current!.getBoundingClientRect()
+    // offset*, e não getBoundingClientRect: a animação de abertura começa com o menu reduzido.
+    const { offsetWidth: width, offsetHeight: height } = ref.current!
     setPosition({
       left: Math.max(4, Math.min(x, window.innerWidth - width - 4)),
       top: Math.max(4, Math.min(y, window.innerHeight - height - 4))

@@ -1,4 +1,4 @@
-import { ChevronRight, CircleX, TriangleAlert } from 'lucide-react'
+import { Blocks, ChevronRight, CircleX, TriangleAlert } from 'lucide-react'
 import { run } from '../commands'
 import { toggleEol } from '../editor'
 import { activeIdOf, relative, useStore } from '../store'
@@ -21,16 +21,27 @@ function Crumbs() {
 }
 
 export function StatusBar() {
-  const { gitBusy, problems, docInfo, cursor, reading, version, languageServers } = useStore()
+  const { busy, rojo, gitBusy, problems, docInfo, cursor, reading, version, languageServers } = useStore()
   const errors = problems.filter((p) => p.severity === 'error').length
   const selected = cursor.selected > 0 ? ` (${cursor.selected} selecionados)` : ''
   return (
     <footer className="statusbar">
       <Crumbs />
       {gitBusy && <span role="status"><span className="shimmer">{gitBusy}</span></span>}
-      {Object.values(languageServers).includes('starting') && <span role="status"><span className="shimmer">Analisando o projeto…</span></span>}
+      {busy && <span role="status"><span className="shimmer">{busy}</span></span>}
+      {!busy && Object.values(languageServers).includes('starting') && <span role="status"><span className="shimmer">Analisando o projeto…</span></span>}
       {reading && <span className="reading-tag">Modo leitura</span>}
       <span className="grow" />
+      {rojo.project && (
+        <button
+          className="rojo"
+          data-on={rojo.address ? '' : undefined}
+          title={rojo.address ? `Sincronizando com o Roblox Studio em ${rojo.address}. Clique para desligar.` : 'Sincronizar com o Roblox Studio'}
+          onClick={() => run('roblox.sync')}
+        >
+          <Blocks size={13} /> {rojo.starting ? 'Ligando…' : rojo.address ? 'Studio: ligado' : 'Studio: desligado'}
+        </button>
+      )}
       <button title="Problemas" onClick={() => run('view.problems')}>
         <CircleX size={13} className={errors ? 'error' : undefined} /> <Roll text={String(errors)} />
         <TriangleAlert size={13} className={problems.length > errors ? 'warning' : undefined} /> <Roll text={String(problems.length - errors)} />

@@ -9,6 +9,7 @@ import { installKeybindings } from './commands'
 import { confirmDiscard, connectEditors, openFile } from './editor'
 import { attempt, call, canonical, get, notify, set } from './store'
 import { connectLanguageServers } from './lsp'
+import { connectRoblox } from './roblox'
 import { connectTerminals } from './terminals'
 import { loadFolder, trackSession, watchDisk } from './workspace'
 import './styles.css'
@@ -25,10 +26,12 @@ async function start(): Promise<void> {
   connectEditors()
   connectTerminals()
   connectLanguageServers()
+  connectRoblox()
   watchDisk()
   trackSession()
   installKeybindings()
   window.pearl.on('settings:changed', (settings) => set({ settings }))
+  window.pearl.on('app:busy', (busy) => set({ busy }))
   window.pearl.on('settings:invalid', (message) => notify(message, 'error'))
   window.pearl.on('app:openFiles', (paths) => paths.forEach((path) => attempt(() => openFile(path))))
   window.pearl.on('app:closeRequest', () =>

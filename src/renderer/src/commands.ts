@@ -1,6 +1,7 @@
 import * as ed from './editor'
-import { restartLanguageServers } from './lsp'
+import { enableCsharp, restartLanguageServers } from './lsp'
 import { languageName, monaco } from './monaco'
+import * as roblox from './roblox'
 import { attempt, call, get, set, type MenuItem, type SidebarView } from './store'
 import * as terms from './terminals'
 import * as ws from './workspace'
@@ -98,6 +99,7 @@ const list: Command[] = [
   { id: 'edit.rename', title: 'Renomear em todo o projeto', key: 'F2', run: () => ed.trigger('editor.action.rename') },
   { id: 'edit.quickFix', title: 'Correção rápida…', key: 'Ctrl+.', run: () => ed.trigger('editor.action.quickFix') },
   { id: 'languages.restart', title: 'Reiniciar inteligência de código', run: restartLanguageServers },
+  { id: 'csharp.enable', title: 'C#: ativar nesta pasta', run: enableCsharp },
 
   { id: 'view.explorer', title: 'Mostrar explorador', key: 'Ctrl+Shift+E', run: () => showView('explorer') },
   {
@@ -152,6 +154,10 @@ const list: Command[] = [
   { id: 'git.push', title: 'Git: enviar (push)', run: ws.gitPush },
   { id: 'git.pull', title: 'Git: receber (pull)', run: ws.gitPull },
   { id: 'git.init', title: 'Git: criar repositório nesta pasta', run: ws.gitInit },
+
+  { id: 'roblox.new', title: 'Roblox: novo projeto…', run: roblox.newProject },
+  { id: 'roblox.sync', title: 'Roblox: ligar ou desligar sincronização com o Studio', run: roblox.toggleSync },
+  { id: 'roblox.plugin', title: 'Roblox: instalar plugin no Studio…', run: roblox.installPlugin },
 
   { id: 'settings.open', title: 'Abrir configurações', key: 'Ctrl+,', run: async () => ed.openFile(await call('settings:ensure')) },
   { id: 'settings.autoSave', title: 'Alternar salvamento automático', run: toggle('files.autoSave') },

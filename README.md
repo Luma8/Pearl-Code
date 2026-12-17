@@ -7,18 +7,23 @@ Editor e leitor de código para desktop, feito com Electron, TypeScript, React e
 | Comando | O que faz |
 | --- | --- |
 | `npm install` | Instala as dependências |
+| `npm run ferramentas` | Baixa para `tools/` os programas de Roblox (os outros comandos já chamam este) |
 | `npm run dev` | Abre o app com recarga automática da interface |
 | `npm test` | Compila e testa o app de verdade, ponta a ponta |
 | `npm run dist` | Gera o instalador do Windows em `dist/` |
 
 Para testar a versão empacotada, defina `PEARL_EXE` com o caminho de `dist/win-unpacked/Pearl Code.exe`
-e rode `node --test tests/app.test.mjs`. Com `SHOTS=<pasta>`, os testes salvam imagens das telas.
+e rode `node --test --test-concurrency=1 tests/*.test.mjs`. Com `SHOTS=<pasta>`, os testes salvam imagens das telas.
+O teste de C# precisa do .NET SDK 10 e baixa 67 MB; para evitar isso, aponte `PEARL_CSHARP` para uma pasta
+com o servidor já extraído (a subpasta `tools/net10.0/win-x64` do pacote).
 
 ## Onde fica cada coisa
 
 - `src/shared/types.ts`: contrato entre os processos. Toda chamada nova começa aqui.
 - `src/main/`: processo principal, com arquivos, busca (ripgrep), Git, terminal (node-pty),
   servidores de linguagem (`lsp.ts`) e janelas.
+  - `roblox.ts`: API do Roblox, Rojo e StyLua.
+  - `csharp.ts`: instala o servidor de C# da Microsoft quando alguém ativa a linguagem.
 - `src/preload/`: a única ponte entre a interface e o sistema.
 - `src/renderer/src/`
   - `commands.ts`: todos os comandos, menus e atalhos.
@@ -38,6 +43,17 @@ Inclua o servidor em `src/main/lsp.ts` (como executar) e em `LANGUAGES`, `NAMES`
 (quais arquivos ele atende). O resto do editor passa a usá-lo sozinho.
 
 A interface roda isolada, sem acesso direto ao Node. Não use `git` ou `fs` fora de `src/main/`.
+
+## Roblox e C#
+
+As versões dos programas de terceiros ficam em `ferramentas.json`, com endereço e SHA-256. Um arquivo que não
+confere é descartado. Só há versões para Windows 64 bits.
+
+- O instalador leva `luau-lsp`, `rojo` e `stylua`. As licenças estão em `build/licencas-ferramentas.txt`.
+- Os tipos e a documentação da API do Roblox não vão no instalador: o app baixa de `luau-lsp.pages.dev`
+  e renova a cópia a cada sete dias.
+- O servidor de C# executa as regras de compilação do projeto para entendê-lo. Por isso o app só o liga
+  nas pastas em que a pessoa confirmou que confia.
 
 ## Símbolo
 

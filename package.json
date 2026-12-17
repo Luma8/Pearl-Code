@@ -1,16 +1,17 @@
 {
   "name": "pearl-code",
   "productName": "Pearl Code",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Editor e leitor de código",
   "private": true,
   "main": "./out/main/index.js",
   "scripts": {
-    "dev": "electron-vite dev",
-    "build": "npm run typecheck && electron-vite build",
+    "dev": "npm run ferramentas && electron-vite dev",
+    "ferramentas": "node scripts/ferramentas.mjs",
+    "build": "npm run ferramentas && npm run typecheck && electron-vite build",
     "start": "electron-vite preview",
     "typecheck": "tsc --noEmit -p tsconfig.json",
-    "test": "npm run build && node --test tests/*.test.mjs",
+    "test": "npm run build && node --test --test-concurrency=1 tests/*.test.mjs",
     "dist": "npm run build && electron-builder --win"
   },
   "dependencies": {
@@ -80,6 +81,17 @@
         "filter": [
           "**/*"
         ]
+      },
+      {
+        "from": "tools",
+        "to": "tools",
+        "filter": [
+          "*.exe"
+        ]
+      },
+      {
+        "from": "build/licencas-ferramentas.txt",
+        "to": "tools/licencas.txt"
       }
     ]
   }

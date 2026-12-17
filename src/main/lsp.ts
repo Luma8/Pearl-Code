@@ -4,6 +4,8 @@ import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
 import type { LanguageServerId, LspMessage } from '../shared/types'
 import { exe, packageFile, platform } from './binaries'
+import * as csharp from './csharp'
+import * as roblox from './roblox'
 
 // O empacotador descarta arquivos .d.ts, e o TypeScript precisa dos seus: no app instalado ele fica à parte.
 const typescriptDir = (): string =>
@@ -21,7 +23,9 @@ const servers: Record<LanguageServerId, () => { command: string; args: string[];
     command: process.execPath,
     args: [packageFile('pyright/langserver.index.js'), '--stdio'],
     env: { ELECTRON_RUN_AS_NODE: '1' }
-  })
+  }),
+  luau: roblox.languageServer,
+  csharp: csharp.languageServer
 }
 
 const SEPARATOR = '\r\n\r\n'
