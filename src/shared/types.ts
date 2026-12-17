@@ -1,3 +1,5 @@
+import type { ThemeName } from './themes'
+
 export interface DirEntry {
   name: string
   path: string
@@ -61,7 +63,7 @@ export interface GitStatus {
 }
 
 export interface Settings {
-  'workbench.theme': 'pearl-dark' | 'pearl-light'
+  'workbench.theme': ThemeName
   'workbench.restoreSession': boolean
   'workbench.animations': boolean
   'workbench.sidebarSide': 'left' | 'right'
@@ -187,6 +189,8 @@ export interface Requests {
   'git:pull': () => void
   'settings:set': (patch: Partial<Settings>) => Settings
   'settings:ensure': () => string
+  /** Pinta a barra de título do sistema durante a prévia de um tema. */
+  'theme:preview': (name: ThemeName) => void
   'term:create': (cols: number, rows: number) => { id: number; title: string }
   'term:write': (id: number, data: string) => void
   'term:resize': (id: number, cols: number, rows: number) => void

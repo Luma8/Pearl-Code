@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
@@ -29,8 +30,29 @@ namespace PearlCode
         static PearlEditor()
         {
             if (AssetDatabase.IsAssetImportWorkerProcess()) return;
-            CodeEditor.Register(new PearlEditor());
+            CodeEditor.Register(Instance);
+            // O outro pacote pode se registrar depois deste.
+            EditorApplication.delayCall += TakePrecedence;
             if (!Application.isBatchMode) EditorApplication.delayCall += OfferOnce;
+        }
+
+        static readonly PearlEditor Instance = new PearlEditor();
+
+        /// <summary>
+        /// O pacote da Microsoft trata como VS Code qualquer programa com "Code" no caminho, inclusive o Pearl Code,
+        /// e o Unity fica com o primeiro que reconhecer o programa. Este precisa vir antes na fila.
+        /// </summary>
+        static void TakePrecedence()
+        {
+            var exe = FindExe();
+            if (exe == null) return;
+            var ahead = new List<IExternalCodeEditor>();
+            while (CodeEditor.Editor.GetCodeEditorForPath(exe) is IExternalCodeEditor other && !(other is PearlEditor) && !ahead.Contains(other))
+            {
+                CodeEditor.Unregister(other);
+                ahead.Add(other);
+            }
+            foreach (var other in ahead) CodeEditor.Register(other);
         }
 
         internal static bool IsCurrent => CodeEditor.CurrentEditor is PearlEditor;
@@ -87,6 +109,7 @@ namespace PearlCode
                 EditorUtility.DisplayDialog("Pearl Code", "O Pearl Code não foi encontrado. Abra este projeto nele uma vez e tente de novo.", "OK");
                 return;
             }
+            TakePrecedence();
             CodeEditor.SetExternalScriptEditor(exe);
             Generator.Sync();
         }

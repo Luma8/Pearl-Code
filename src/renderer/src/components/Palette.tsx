@@ -3,7 +3,7 @@ import { paletteCommands } from '../commands'
 import { focusEditor, getEditor, openFile } from '../editor'
 import { fuzzy } from '../fuzzy'
 import { projectSymbols, type ProjectSymbol } from '../lsp'
-import { attempt, basename, get, joinPath, relative, set, type Palette } from '../store'
+import { attempt, basename, get, joinPath, relative, set, type Palette, type PickItem } from '../store'
 import { workspaceFiles } from '../workspace'
 import { FileIcon } from './FileIcon'
 import { Glider } from './motion'
@@ -14,6 +14,8 @@ interface Item {
   hint?: string
   icon?: string
   hits: number[]
+  swatch?: PickItem['swatch']
+  preview?: () => void
   /** `aside`: abrir na outra divisão. */
   run: (aside: boolean) => void
 }
@@ -68,7 +70,7 @@ export function PaletteBox({ palette }: { palette: Palette }) {
   const [text, setText] = useState(palette.kind === 'quick' ? palette.text : '')
   const [files, setFiles] = useState<string[] | null>(null)
   const [symbols, setSymbols] = useState<ProjectSymbol[] | null>(null)
-  const [index, setIndex] = useState(0)
+  const [index, setIndex] = useState((palette.kind === 'pick' && palette.selected) || 0)
   const list = useRef<HTMLDivElement>(null)
   const restore = useRef(document.activeElement as HTMLElement | null)
   const commandList = useMemo(() => (palette.kind === 'quick' ? paletteCommands() : []), [palette])
@@ -135,7 +137,14 @@ export function PaletteBox({ palette }: { palette: Palette }) {
     return fileItems(files ?? [], text.trim())
   }, [palette, mode, text, files, symbols, commandList])
 
-  useEffect(() => setIndex(0), [text])
+  const typed = useRef(text)
+  useEffect(() => {
+    if (typed.current !== text) setIndex(0)
+    typed.current = text
+  }, [text])
+  useEffect(() => items[index]?.preview?.(), [items, index])
+  // Também vale quando outra paleta toma o lugar desta.
+  useEffect(() => () => void (palette.kind === 'pick' && palette.onClose?.()), [palette])
   useEffect(() => {
     list.current?.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: 'nearest' })
   }, [index])
@@ -170,7 +179,7 @@ export function PaletteBox({ palette }: { palette: Palette }) {
           : 'Nada encontrado.'
 
   return (
-    <div className="palette-backdrop" onMouseDown={(e) => e.target === e.currentTarget && close(true)}>
+    <div className="palette-backdrop" data-preview={items.some((i) => i.preview) || undefined} onMouseDown={(e) => e.target === e.currentTarget && close(true)}>
       <div className="palette" role="dialog" aria-label="Paleta">
         <input
           autoFocus
@@ -199,6 +208,11 @@ export function PaletteBox({ palette }: { palette: Palette }) {
           <ul id="palette-list" role="listbox">
             {items.map((item, i) => (
               <li key={i} id={`palette-${i}`} role="option" aria-selected={i === index} onMouseMove={() => setIndex(i)} onClick={(e) => choose(item, e.ctrlKey || e.metaKey)}>
+                {item.swatch && (
+                  <span className="swatch" aria-hidden="true" style={{ background: item.swatch.bg }}>
+                    {item.swatch.colors.map((color, n) => <i key={n} style={{ background: color }} />)}
+                  </span>
+                )}
                 {item.icon && <FileIcon name={basename(item.icon)} />}
                 <span className="label"><Highlighted text={item.label} hits={item.hits} /></span>
                 {item.detail && <span className="dir">{item.detail}</span>}

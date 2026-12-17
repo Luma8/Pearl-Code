@@ -1,8 +1,9 @@
+import { themeNames, themeOf, type ThemeName } from '../../shared/themes'
 import * as ed from './editor'
 import { enableCsharp, restartLanguageServers } from './lsp'
 import { languageName, monaco } from './monaco'
 import * as roblox from './roblox'
-import { attempt, call, get, set, type MenuItem, type SidebarView } from './store'
+import { attempt, call, get, set, shownTheme, type MenuItem, type SidebarView } from './store'
 import * as terms from './terminals'
 import * as unity from './unity'
 import * as ws from './workspace'
@@ -27,6 +28,53 @@ const zoom = (step: number | null): Promise<void> => {
 
 const toggle = (key: 'editor.wordWrap' | 'editor.minimap' | 'files.autoSave' | 'editor.formatOnSave' | 'workbench.animations') => () =>
   ws.changeSettings({ [key]: !get().settings[key] })
+
+const setTheme = (name: ThemeName): Promise<void> => {
+  // Muda já na tela; gravar no disco leva alguns instantes.
+  set((s) => ({ settings: { ...s.settings, 'workbench.theme': name } }))
+  return ws.changeSettings({ 'workbench.theme': name })
+}
+
+/** Lista de temas: percorrer mostra cada um na hora, e Esc volta ao anterior. */
+function chooseTheme(): void {
+  const current = get().settings['workbench.theme']
+  const show = (name: ThemeName): void => {
+    if (shownTheme(get()) === name) return
+    set({ themePreview: name })
+    void call('theme:preview', name)
+  }
+  set({
+    palette: {
+      kind: 'pick',
+      placeholder: 'Escolha um tema',
+      selected: themeNames.indexOf(current),
+      items: themeNames.map((name) => {
+        const t = themeOf(name)
+        return {
+          label: t.label,
+          detail: t.work ?? '',
+          swatch: { bg: t.bg, colors: [t.glow, t.fn, t.string, t.number, t.type] },
+          preview: () => show(name),
+          run: () => attempt(() => setTheme(name))
+        }
+      }),
+      onClose: () => {
+        set({ themePreview: null })
+        void call('theme:preview', get().settings['workbench.theme'])
+      }
+    }
+  })
+}
+
+/** Último tema usado do outro lado, para ir e voltar entre os dois preferidos. */
+const lastUsed: Record<'light' | 'dark', ThemeName> = { light: 'pearl-light', dark: 'pearl-dark' }
+
+function toggleLight(): Promise<void> {
+  const current = get().settings['workbench.theme']
+  const { light } = themeOf(current)
+  lastUsed[light ? 'light' : 'dark'] = current
+  return setTheme(lastUsed[light ? 'dark' : 'light'])
+}
 
 const list: Command[] = [
   { id: 'file.new', title: 'Novo arquivo', key: 'Ctrl+N', run: ed.newFile },
@@ -135,11 +183,8 @@ const list: Command[] = [
   { id: 'view.zoomReset', title: 'Restaurar tamanho da fonte', key: 'Ctrl+0', run: () => zoom(null) },
   { id: 'view.wordWrap', title: 'Alternar quebra de linha', key: 'Alt+Z', run: toggle('editor.wordWrap') },
   { id: 'view.minimap', title: 'Alternar minimapa', run: toggle('editor.minimap') },
-  {
-    id: 'view.theme',
-    title: 'Alternar tema claro e escuro',
-    run: () => ws.changeSettings({ 'workbench.theme': get().settings['workbench.theme'] === 'pearl-dark' ? 'pearl-light' : 'pearl-dark' })
-  },
+  { id: 'view.themes', title: 'Escolher tema…', key: 'Ctrl+K Ctrl+T', run: chooseTheme },
+  { id: 'view.theme', title: 'Alternar tema claro e escuro', run: toggleLight },
   { id: 'view.animations', title: 'Alternar animações', run: toggle('workbench.animations') },
   { id: 'view.refresh', title: 'Recarregar pasta', run: ws.refreshAll },
 
@@ -269,11 +314,14 @@ export function installKeybindings(): void {
         pendingChord = Date.now()
         return
       }
-      if (chord === 'Ctrl+O' && Date.now() - pendingChord < 3000) {
+      if (/^(Control|Shift|Alt|Meta)$/.test(event.key)) return
+      // A tecla seguinte ao Ctrl+K encerra a espera, seja qual for.
+      const second = Date.now() - pendingChord < 3000 && bindings.get(`Ctrl+K ${chord}`)
+      pendingChord = 0
+      if (second) {
         // Sem stopPropagation: o editor também espera a segunda tecla para sair do acorde.
-        pendingChord = 0
         event.preventDefault()
-        return run('folder.open')
+        return run(second)
       }
       const id = bindings.get(chord)
       if (!id) return

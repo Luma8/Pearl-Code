@@ -72,6 +72,16 @@ gerador do pacote oficial `com.unity.ide.visualstudio`. Ao mudar algo em `unity/
 O `tests/unity.test.mjs` imita o console. Para testar também o C# com as bibliotecas do Unity, aponte `PEARL_UNITY`
 para um projeto que já tenha os `.csproj` gerados pelo pacote; o teste usa uma cópia.
 
+## Temas
+
+Além do Pearl escuro e do Pearl claro, há seis temas tirados de quadros de Johannes Vermeer: *Moça com Brinco de
+Pérola*, *O Astrônomo*, *Moça com Chapéu Vermelho* e *Mulher de Azul Lendo uma Carta* (escuros), *A Leiteira* e
+*Vista de Delft* (claros). Escolha em "Escolher tema…" (`Ctrl+K Ctrl+T` ou o botão de paleta no topo); percorrer a
+lista mostra cada tema na hora, e `Esc` volta ao anterior.
+
+Todas as cores ficam em `src/shared/themes.ts`. O `tests/temas.test.mjs` confere o contraste de cada tema, então
+um tema novo só passa se continuar legível.
+
 ## Símbolo
 
 O símbolo é a *Moça com Brinco de Pérola*, de Johannes Vermeer (c. 1665), obra em domínio público.

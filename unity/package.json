@@ -1,7 +1,7 @@
 {
   "name": "com.pearlcode.unity",
   "displayName": "Pearl Code",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "unity": "2021.3",
   "description": "Abre scripts no Pearl Code, gera os projetos C# e envia o console do Unity para o editor.",
   "author": { "name": "Pearl Code" },

@@ -7,6 +7,7 @@ import { join, resolve } from 'node:path'
 import { after, afterEach, before, test } from 'node:test'
 import electronPath from 'electron'
 import { _electron } from 'playwright-core'
+import { themes } from '../src/shared/themes.ts'
 import { isolate } from './isolar.mjs'
 
 const appDir = resolve(import.meta.dirname, '..')
@@ -290,6 +291,47 @@ test('troca o tema e mostra arquivo binário', async () => {
   await page.waitForSelector('html[data-theme="pearl-dark"]')
   await quickOpen('dados.bin')
   await page.getByText('é um arquivo binário').waitFor()
+})
+
+test('escolhe um tema do Vermeer com prévia', async () => {
+  const shown = () => page.evaluate(() => document.documentElement.dataset.theme)
+  const saved = () => JSON.parse(readFileSync(join(base, 'perfil', 'settings.json'), 'utf8'))['workbench.theme']
+  const option = (name) => page.locator('.palette li', { hasText: name })
+  await quickOpen('Carrinho.tsx')
+  const before = saved()
+
+  // Percorrer mostra o tema sem gravar, e Esc volta ao anterior.
+  await page.keyboard.press('Control+k')
+  await page.keyboard.press('Control+t')
+  await page.locator('.palette li[aria-selected="true"]', { hasText: 'Pearl escuro' }).waitFor()
+  assert.equal(await page.locator('.palette li').count(), Object.keys(themes).length)
+  await page.keyboard.press('ArrowUp')
+  await until(async () => (await shown()) === 'vermeer-delft', 'a prévia deveria aparecer')
+  assert.equal(saved(), before)
+  await page.keyboard.press('Escape')
+  await until(async () => (await shown()) === before, 'Esc deveria voltar ao tema anterior')
+
+  for (const [name, theme] of Object.entries(themes)) {
+    await page.getByLabel('Escolher tema').click()
+    await option(theme.label).hover()
+    await until(async () => (await shown()) === name, 'a prévia deveria seguir o mouse')
+    if (name === 'vermeer-brinco') await shot('40-temas')
+    await option(theme.label).click()
+    await until(() => saved() === name, 'deveria gravar o tema')
+    assert.equal(await shown(), name)
+    const painted = await page.evaluate(() => [getComputedStyle(document.body).getPropertyValue('--bg'), getComputedStyle(document.querySelector('.code-host[data-shown] .monaco-editor')).backgroundColor])
+    const rgb = `rgb(${[1, 3, 5].map((i) => parseInt(theme.bg.slice(i, i + 2), 16)).join(', ')})`
+    assert.deepEqual(painted, [theme.bg, rgb])
+    await page.waitForTimeout(shots ? 800 : 0)
+    await shot(`41-${name}`)
+  }
+  // Alternar claro e escuro vai e volta entre os dois últimos usados.
+  await command('tema claro')
+  await until(async () => (await shown()) === 'pearl-dark', 'deveria ir para o escuro')
+  await command('tema claro')
+  await until(async () => (await shown()) === 'vermeer-delft', 'deveria voltar ao claro usado')
+  await command('tema claro')
+  await until(() => saved() === 'pearl-dark', 'deveria gravar o escuro')
 })
 
 test('Ctrl+Shift+H muda a barra lateral de lado sem mexer no editor', async () => {

@@ -13,7 +13,8 @@ import { StatusBar } from './components/StatusBar'
 import { projectHue, TitleBar } from './components/TitleBar'
 import { Glider } from './components/motion'
 import { applyTheme } from './monaco'
-import { animated, dismissToast, set, useStore, type SidebarView } from './store'
+import { paintInterface } from './themes'
+import { animated, dismissToast, get, set, shownTheme, useStore, type SidebarView } from './store'
 
 interface Tool {
   command: string
@@ -83,7 +84,7 @@ function Toasts() {
 }
 
 export function App() {
-  const theme = useStore((s) => s.settings['workbench.theme'])
+  const theme = useStore(shownTheme)
   const { sidebar, sidebarWidth, panel, panelHeight, reading, menu, palette } = useStore()
   const motion = useStore((s) => s.settings['workbench.animations'])
   const right = useStore((s) => s.settings['workbench.sidebarSide'] === 'right')
@@ -94,10 +95,11 @@ export function App() {
     if (applied.current === theme) return
     applied.current = theme
     const change = () => {
-      document.documentElement.dataset.theme = theme
+      paintInterface(theme)
       applyTheme(theme)
     }
-    if (!animated()) return change()
+    // A prévia acompanha a lista, sem esperar a transição.
+    if (!animated() || get().palette) return change()
     // Se a transição for interrompida (janela escondida, por exemplo), o tema muda do mesmo jeito.
     document.startViewTransition(change).ready.catch(() => {})
   }, [theme])

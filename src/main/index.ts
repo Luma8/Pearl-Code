@@ -3,6 +3,7 @@ import type { ChildProcess } from 'node:child_process'
 import { existsSync, statSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
 import { basename, extname, join, relative, resolve, sep } from 'node:path'
+import { themeOf, type ThemeName } from '../shared/themes'
 import type { Events, FileTarget, Requests, Settings } from '../shared/types'
 import * as csharp from './csharp'
 import { decode } from './encoding'
@@ -53,20 +54,15 @@ function emit<K extends keyof Events>(target: WebContents, channel: K, payload: 
   if (!target.isDestroyed()) target.send('pearl', channel, payload)
 }
 
-function applyTitleBar(win: BrowserWindow, settings: Settings): void {
-  const light = settings['workbench.theme'] === 'pearl-light'
-  win.setBackgroundColor(light ? '#ffffff' : '#14171f')
-  if (process.platform === 'win32')
-    win.setTitleBarOverlay({
-      color: light ? '#e5e8ef' : '#0d0f14',
-      symbolColor: light ? '#3b4252' : '#aab2c5',
-      height: 44
-    })
+function applyTitleBar(win: BrowserWindow, name: ThemeName): void {
+  const theme = themeOf(name)
+  win.setBackgroundColor(theme.bg)
+  if (process.platform === 'win32') win.setTitleBarOverlay({ color: theme.frame, symbolColor: theme.muted, height: 44 })
 }
 
 function broadcastSettings(settings: Settings): void {
   for (const { win } of sessions.values()) {
-    applyTitleBar(win, settings)
+    applyTitleBar(win, settings['workbench.theme'])
     emit(win.webContents, 'settings:changed', settings)
   }
 }
@@ -113,7 +109,7 @@ function createWindow(folder: string | null, initialFiles: FileTarget[] = []): v
       nodeIntegration: false
     }
   })
-  applyTitleBar(win, getSettings())
+  applyTitleBar(win, getSettings()['workbench.theme'])
 
   const id = win.webContents.id
   const s: Session = {
@@ -350,6 +346,7 @@ const handlers: Handlers = {
     return next
   },
   'settings:ensure': () => ensureSettingsFile(),
+  'theme:preview': ({ win }, name) => applyTitleBar(win, name),
   'term:create': (s, cols, rows) => s.terminals.create(s.root, getSettings()['terminal.shell'], cols, rows),
   'term:write': (s, id, data) => s.terminals.write(id, data),
   'term:resize': (s, id, cols, rows) => s.terminals.resize(id, cols, rows),

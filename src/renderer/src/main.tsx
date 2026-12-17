@@ -12,6 +12,7 @@ import { attempt, call, canonical, get, notify, set } from './store'
 import { connectLanguageServers } from './lsp'
 import { connectRoblox } from './roblox'
 import { connectTerminals } from './terminals'
+import { paintInterface } from './themes'
 import { connectUnity } from './unity'
 import { loadFolder, trackSession, watchDisk } from './workspace'
 import './styles.css'
@@ -23,7 +24,7 @@ async function openTargets(files: FileTarget[]): Promise<void> {
 async function start(): Promise<void> {
   const { folder, files, ...initial } = await call('app:init')
   set({ ...initial, root: folder && canonical(folder) })
-  document.documentElement.dataset.theme = initial.settings['workbench.theme']
+  paintInterface(initial.settings['workbench.theme'])
   document.documentElement.dataset.platform = initial.platform
 
   // Monaco mede a largura das letras ao iniciar; a fonte precisa estar pronta.

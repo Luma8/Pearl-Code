@@ -1,6 +1,7 @@
 import { app } from 'electron'
 import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { themeNames } from '../shared/themes'
 import { defaultSettings, type Settings } from '../shared/types'
 
 interface AppState {
@@ -62,7 +63,8 @@ export function loadSettings(): Settings {
   )
   settings = { ...defaultSettings, ...Object.fromEntries(valid) }
   // Os temas também mudaram de nome ("luma-dark" virou "pearl-dark").
-  settings['workbench.theme'] = settings['workbench.theme'].endsWith('light') ? 'pearl-light' : 'pearl-dark'
+  const theme = settings['workbench.theme']
+  if (!themeNames.includes(theme)) settings['workbench.theme'] = theme.endsWith('light') ? 'pearl-light' : 'pearl-dark'
   if (settings['workbench.sidebarSide'] !== 'right') settings['workbench.sidebarSide'] = 'left'
   return settings
 }

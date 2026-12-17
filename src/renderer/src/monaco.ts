@@ -9,7 +9,8 @@ import { createHighlighterCore, type HighlighterCore, type LanguageRegistration 
 import { createOnigurumaEngine } from 'shiki/engine/oniguruma'
 import { INITIAL, type StateStack } from 'shiki/textmate'
 import { get } from './store'
-import { codeTheme, editorColors, type ThemeName } from './themes'
+import { themeNames, type ThemeName } from '../../shared/themes'
+import { codeTheme, editorColors } from './themes'
 
 export { monaco }
 
@@ -136,11 +137,11 @@ export function applyTheme(name: ThemeName): void {
 
 export async function setupMonaco(theme: ThemeName): Promise<void> {
   highlighter = await createHighlighterCore({
-    themes: [codeTheme('pearl-dark'), codeTheme('pearl-light')],
+    themes: themeNames.map(codeTheme),
     langs: [],
     engine: createOnigurumaEngine(import('shiki/wasm'))
   })
-  for (const name of ['pearl-dark', 'pearl-light'] as const)
+  for (const name of themeNames)
     monaco.editor.defineTheme(name, { ...editorColors(name), inherit: true, rules: [] })
 
   for (const { comment, block, ...language } of extraLanguages) {

@@ -1,7 +1,7 @@
 import { FitAddon } from '@xterm/addon-fit'
 import { Terminal } from '@xterm/xterm'
 import '@xterm/xterm/css/xterm.css'
-import { call, get, set, useStore } from './store'
+import { call, get, set, shownTheme, useStore } from './store'
 import { terminalTheme } from './themes'
 
 interface View {
@@ -23,7 +23,7 @@ export async function createTerminal(): Promise<void> {
     lineHeight: 1.25,
     cursorBlink: true,
     scrollback: 10_000,
-    theme: terminalTheme(settings['workbench.theme'])
+    theme: terminalTheme(shownTheme(get()))
   })
   const fit = new FitAddon()
   term.loadAddon(fit)
@@ -103,9 +103,9 @@ export function connectTerminals(): void {
   })
   window.pearl.on('term:exit', ({ id }) => forget(id))
   useStore.subscribe((s, previous) => {
-    if (s.settings === previous.settings) return
+    if (s.settings === previous.settings && s.themePreview === previous.themePreview) return
     for (const { term, fit, element } of views.values()) {
-      term.options.theme = terminalTheme(s.settings['workbench.theme'])
+      term.options.theme = terminalTheme(shownTheme(s))
       term.options.fontSize = s.settings['terminal.fontSize']
       term.options.fontFamily = s.settings['editor.fontFamily']
       if (element.isConnected) fit.fit()

@@ -1,3 +1,4 @@
+import type { ThemeName } from '../../shared/themes'
 import { create } from 'zustand'
 import {
   defaultSettings,
@@ -68,6 +69,10 @@ export interface MenuItem {
 export interface PickItem {
   label: string
   detail?: string
+  /** Amostra de um tema: fundo e cores. */
+  swatch?: { bg: string; colors: string[] }
+  /** Chamado quando o item fica em destaque. */
+  preview?: () => void
   run: () => void
 }
 
@@ -79,6 +84,10 @@ export type Palette =
       items: PickItem[]
       /** Permite criar um valor novo com o texto digitado. */
       create?: { label: (text: string) => string; run: (text: string) => void }
+      /** Item em destaque ao abrir. */
+      selected?: number
+      /** Chamado ao fechar, com ou sem escolha. */
+      onClose?: () => void
     }
 
 export interface Problem {
@@ -139,6 +148,8 @@ export interface State {
   unityLogs: LogEntry[]
 
   palette: Palette | null
+  /** Tema mostrado enquanto a pessoa percorre a lista, antes de escolher. */
+  themePreview: ThemeName | null
   menu: { x: number; y: number; items: (MenuItem | null)[] } | null
   toasts: { id: number; text: string; type: 'info' | 'error' }[]
 }
@@ -186,6 +197,7 @@ export const useStore = create<State>(() => ({
   unityLogs: [],
 
   palette: null,
+  themePreview: null,
   menu: null,
   toasts: []
 }))
@@ -235,5 +247,8 @@ export const relative = (path: string): string => {
 export const canonical = (path: string): string => path.replace(/^[a-z]:/, (drive) => drive.toUpperCase())
 
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)')
+/** Tema na tela: o da prévia ou o escolhido. */
+export const shownTheme = (s: State): ThemeName => s.themePreview ?? s.settings['workbench.theme']
+
 /** Respeita a opção do sistema operacional além da nossa. */
 export const animated = (): boolean => get().settings['workbench.animations'] && !reducedMotion.matches

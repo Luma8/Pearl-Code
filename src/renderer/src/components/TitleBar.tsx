@@ -1,5 +1,5 @@
 import { useCallback, useState } from 'react'
-import { BookOpen, ChevronDown, GitBranch, Moon, Search, Settings as Gear, Sun } from 'lucide-react'
+import { BookOpen, ChevronDown, GitBranch, Palette, Search, Settings as Gear } from 'lucide-react'
 import { commands, hint, menuItem, run } from '../commands'
 import { attempt, basename, set, useStore, type MenuItem } from '../store'
 import { openFolder } from '../workspace'
@@ -10,7 +10,7 @@ import { Roll } from './motion'
 const menus: [string, (string | null)[]][] = [
   ['Arquivo', ['file.new', 'window.new', null, 'file.open', 'folder.open', 'folder.recent', 'folder.close', null, 'file.save', 'file.saveAs', 'file.saveAll', 'settings.autoSave', null, 'settings.open', null, 'tab.close', 'window.close']],
   ['Editar', ['edit.undo', 'edit.redo', null, 'edit.cut', 'edit.copy', 'edit.paste', null, 'edit.find', 'edit.replace', 'view.search', null, 'edit.comment', 'edit.format', 'edit.rename', 'edit.quickFix']],
-  ['Exibir', ['go.command', null, 'view.explorer', 'view.search', 'view.git', 'view.problems', 'terminal.toggle', null, 'view.split', 'view.reading', 'view.sidebar', 'view.sidebarSide', 'view.wordWrap', 'view.minimap', 'view.theme', 'view.animations', null, 'view.zoomIn', 'view.zoomOut', 'view.zoomReset']],
+  ['Exibir', ['go.command', null, 'view.explorer', 'view.search', 'view.git', 'view.problems', 'terminal.toggle', null, 'view.split', 'view.reading', 'view.sidebar', 'view.sidebarSide', 'view.wordWrap', 'view.minimap', 'view.animations', null, 'view.themes', 'view.theme', null, 'view.zoomIn', 'view.zoomOut', 'view.zoomReset']],
   ['Navegar', ['go.back', 'go.forward', null, 'go.file', 'go.line', 'go.symbol', 'go.projectSymbol', null, 'go.definition', 'go.definitionAside', 'go.implementation', 'go.references', null, 'tab.next', 'tab.previous', 'tab.moveLeft', 'tab.moveRight', 'view.revealActive']],
   ['Terminal', ['terminal.new', 'terminal.toggle', 'terminal.kill']],
   ['Roblox', ['roblox.new', null, 'roblox.sync', 'roblox.plugin']],
@@ -62,10 +62,9 @@ function ProjectPill({ root }: { root: string | null }) {
 }
 
 export function TitleBar() {
-  const { root, git, reading, settings } = useStore()
+  const { root, git, reading } = useStore()
   const [open, setOpen] = useState<{ index: number; x: number; y: number } | null>(null)
   const close = useCallback(() => setOpen(null), [])
-  const dark = settings['workbench.theme'] === 'pearl-dark'
 
   const show = (index: number, button: HTMLElement) => {
     const rect = button.getBoundingClientRect()
@@ -116,8 +115,8 @@ export function TitleBar() {
       <button className="head-icon" title={hint('view.reading')} aria-label="Modo leitura" aria-pressed={reading} onClick={() => run('view.reading')}>
         <BookOpen size={17} strokeWidth={1.7} />
       </button>
-      <button className="head-icon" title={hint('view.theme')} aria-label="Alternar tema" onClick={() => run('view.theme')}>
-        {dark ? <Sun size={17} strokeWidth={1.7} /> : <Moon size={17} strokeWidth={1.7} />}
+      <button className="head-icon" title={hint('view.themes')} aria-label="Escolher tema" onClick={() => run('view.themes')}>
+        <Palette size={17} strokeWidth={1.7} />
       </button>
       <button className="head-icon" title={hint('settings.open')} aria-label="Configurações" onClick={() => run('settings.open')}>
         <Gear size={17} strokeWidth={1.7} />
