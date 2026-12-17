@@ -121,6 +121,20 @@ export interface UnityProject {
   link: 'none' | 'outdated' | 'ready'
 }
 
+/** Um PanelSettings do projeto. */
+export interface UnityPanel {
+  path: string
+  /** 0: tamanho fixo em pixels; 1: tamanho físico; 2: acompanha a tela. */
+  mode: number
+  scale: number
+  reference: [number, number]
+  /** 0: mistura largura e altura; 1: encolhe; 2: expande. */
+  fit: number
+  match: number
+  /** Folha de estilo do tema (.tss), se for do projeto. */
+  theme: string | null
+}
+
 /** Uma mensagem do console do Unity, ou um aviso para apagar as anteriores. */
 export interface UnityLog {
   type: 'log' | 'warning' | 'error' | 'clear-all' | 'clear-log' | 'clear-compile'
@@ -211,6 +225,8 @@ export interface Requests {
   /** Descreve o projeto Unity da pasta e passa a acompanhar o console dele. */
   'unity:project': () => UnityProject | null
   'unity:connect': () => void
+  'unity:panels': () => UnityPanel[]
+  'unity:font': (path: string) => Uint8Array | null
 }
 
 /** Avisos main → renderer. */

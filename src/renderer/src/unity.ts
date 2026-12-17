@@ -1,7 +1,8 @@
 import type { UnityLog } from '../../shared/types'
-import { openFile } from './editor'
+import { activeTab, openFile, openScreen } from './editor'
 import { monaco } from './monaco'
-import { attempt, basename, call, get, notify, set } from './store'
+import { attempt, basename, call, get, notify, relative, set } from './store'
+import { projectScreens } from './uitk/files'
 
 const MAX_LOGS = 1000
 
@@ -154,6 +155,25 @@ export function newScript(): void {
       kind: 'pick',
       placeholder: 'Escolha o tipo de script',
       items: TEMPLATES.map(({ label, detail, code }) => ({ label, detail, run: () => attempt(() => createScript(code)) }))
+    }
+  })
+}
+
+// ---------------------------------------------------------------- telas
+
+/** Desenha a tela do arquivo em uso. De um .uss, abre a tela que usa essa folha. */
+export async function showScreen(): Promise<void> {
+  const path = activeTab()?.path
+  if (path && /\.uxml$/i.test(path)) return openScreen(path)
+  if (path && !/\.[ut]ss$/i.test(path)) throw new Error('Abra um arquivo .uxml ou .uss para ver a tela.')
+  const screens = (await projectScreens()).filter((s) => !path || s.uses.has(path))
+  if (!screens.length) throw new Error(path ? `Nenhum .uxml do projeto usa ${basename(path)}.` : 'Não encontrei nenhum .uxml nesta pasta.')
+  if (path && screens.length === 1) return openScreen(screens[0].path)
+  set({
+    palette: {
+      kind: 'pick',
+      placeholder: 'Escolha a tela',
+      items: screens.map((s) => ({ label: basename(s.path), detail: relative(s.path), run: () => openScreen(s.path) }))
     }
   })
 }

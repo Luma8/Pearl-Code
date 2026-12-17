@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useLayoutEffect, useRef, useState, type DragEvent } from 'react'
-import { Columns2, X } from 'lucide-react'
+import { AppWindow, Columns2, X } from 'lucide-react'
 import { commands, hint, run } from '../commands'
 import { activate, closeTabs, focusGroup, mountPane, moveTab, openFile, pin, resizeGroup, split, type Side } from '../editor'
 import { attempt, basename, call, dirname, useStore, type Group, type Tab } from '../store'
@@ -9,6 +9,7 @@ import { FileIcon } from './FileIcon'
 import { openMenu } from './Menu'
 import { Glider, Typewriter } from './motion'
 import { Resizer } from './Resizer'
+import { ScreenView } from './ScreenView'
 
 const TAB = 'application/x-pearl-tab'
 /** Arquivo arrastado da árvore. */
@@ -26,7 +27,7 @@ function dropOn(e: DragEvent, group: number, to: { index?: number; side?: Side }
     moveTab(id, from, group, to)
   } else if (path) {
     focusGroup(group)
-    attempt(() => openFile(path, { side: to.side }))
+    attempt(() => openFile(path, { side: to.side, here: true }))
   }
 }
 
@@ -73,7 +74,7 @@ function Tabs({ group, tabs }: { group: Group; tabs: Tab[] }) {
           onDragStart={(e) => e.dataTransfer.setData(TAB, JSON.stringify({ id: tab.id, from: group.id }))}
           data-deleted={tab.deleted || undefined}
           data-dirty={tab.dirty || undefined}
-          title={tab.path ?? tab.name}
+          title={tab.path ?? tab.screen ?? tab.name}
           onMouseDown={(e) => {
             if (e.button === 0) activate(tab.id, group.id)
             if (e.button === 1) e.preventDefault()
@@ -102,6 +103,7 @@ function Tabs({ group, tabs }: { group: Group; tabs: Tab[] }) {
         >
           <FileIcon name={tab.name} />
           <span className="label">{tab.name}</span>
+          {tab.screen && <span className="tag">tela</span>}
           {tab.diff && <span className="tag">{tab.diff.staged ? 'preparado' : 'diff'}</span>}
           <button
             className="close"
@@ -213,11 +215,25 @@ function GroupView({ group, active, dragging }: { group: Group; active: boolean;
       aria-label="Divisão do editor"
       data-active={active || undefined}
       style={{ flexGrow: group.size }}
-      onPointerDownCapture={() => focusGroup(group.id)}
+      // Mexer na tela não tira o código de uso: salvar e ir para linha continuam valendo para ele.
+      onPointerDownCapture={(e) => !(e.target as HTMLElement).closest('.screen-view') && focusGroup(group.id)}
     >
       {tabs.length > 0 && (
         <div className="tabs-row">
           <Tabs group={group} tabs={tabs} />
+          {tab?.path && /\.(uxml|uss)$/i.test(tab.path) && (
+            <button
+              className="split"
+              title={hint('unity.screen')}
+              aria-label="Ver a tela"
+              onClick={() => {
+                focusGroup(group.id)
+                run('unity.screen')
+              }}
+            >
+              <AppWindow size={16} strokeWidth={1.6} />
+            </button>
+          )}
           <button className="split" title={hint('view.split')} aria-label="Dividir editor" onClick={() => split(undefined, group.id)}>
             <Columns2 size={16} strokeWidth={1.6} />
           </button>
@@ -234,6 +250,7 @@ function GroupView({ group, active, dragging }: { group: Group; active: boolean;
         <div ref={code} className="code-host" data-shown={tab?.kind === 'text' || undefined} />
         <div ref={diff} className="code-host" data-shown={tab?.kind === 'diff' || undefined} />
         {!tab && <Welcome />}
+        {tab?.screen && <ScreenView key={tab.screen} path={tab.screen} group={group.id} />}
         {tab?.kind === 'image' && (
           <figure className="image-view">
             <img src={tab.dataUrl} alt={tab.name} />

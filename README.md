@@ -33,6 +33,8 @@ com o servidor já extraído (a subpasta `tools/net10.0/win-x64` do pacote).
   - `lsp.ts`: inteligência de código (definição, referências, erros, renomear) pelo protocolo LSP.
   - `models.ts`: arquivos carregados só para consulta, sem aba.
   - `monaco.ts` e `themes.ts`: linguagens e cores.
+  - `uitk/`: UI Toolkit do Unity. `uxml.ts` e `uss.ts` leem os arquivos, `screen.ts` aplica as regras, `paint.ts`
+    desenha e `language.ts` dá as sugestões e os avisos. O visualizador é o `components/ScreenView.tsx`.
   - `components/`: a interface. As peças animadas ficam em `motion.tsx`.
   - `styles.css`: o visual. As regras da interface ficam dentro do `@scope`, que protege o Monaco e o terminal
     de nomes iguais aos nossos. Só o que deve mudar dentro deles fica fora.
@@ -71,6 +73,15 @@ gerador do pacote oficial `com.unity.ide.visualstudio`. Ao mudar algo em `unity/
 
 O `tests/unity.test.mjs` imita o console. Para testar também o C# com as bibliotecas do Unity, aponte `PEARL_UNITY`
 para um projeto que já tenha os `.csproj` gerados pelo pacote; o teste usa uma cópia.
+
+### Telas do UI Toolkit
+
+Com um `.uxml` ou `.uss` aberto, `Ctrl+K V` (ou o botão "Ver a tela") mostra a tela ao lado, redesenhada enquanto se
+digita. Clicar em um elemento leva à linha dele e lista as regras aplicadas, com o arquivo e a linha de cada uma.
+
+O desenho é do Pearl Code, sem abrir o Unity, então há limites: o que o C# preenche fica vazio, componentes próprios
+do projeto aparecem como uma caixa, e fontes, sombras e bordas não saem idênticas. As medidas padrão em `uitk/theme.ts`
+e as contas de escala e de espaço entre letras foram conferidas no Unity 6000.6; o `tests/telas.test.mjs` as protege.
 
 ## Temas
 

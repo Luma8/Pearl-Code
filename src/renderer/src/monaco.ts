@@ -11,6 +11,7 @@ import { INITIAL, type StateStack } from 'shiki/textmate'
 import { get } from './store'
 import { themeNames, type ThemeName } from '../../shared/themes'
 import { codeTheme, editorColors } from './themes'
+import { ELEMENTS } from './uitk/catalog'
 
 export { monaco }
 
@@ -24,6 +25,16 @@ self.MonacoEnvironment = {
 }
 
 type Loader = () => Promise<{ default: LanguageRegistration[] }>
+
+/** A gramática do CSS, acrescida dos elementos e das propriedades -unity-* do USS. */
+const loadUss: Loader = async () => {
+  const [css] = (await import('@shikijs/langs/css')).default
+  const text = JSON.stringify(css)
+    .replaceAll('webkit|apple|', 'unity|webkit|apple|')
+    .replaceAll('ah|apple|', 'unity|ah|apple|')
+    .replaceAll('|abbr|', `|abbr|${Object.keys(ELEMENTS).join('|')}|`)
+  return { default: [{ ...(JSON.parse(text) as LanguageRegistration), name: 'uss', scopeName: 'source.uss' }] }
+}
 
 /** Id da linguagem no Monaco → gramática TextMate, carregada só quando um arquivo a usa. */
 const grammars: Record<string, [name: string, load: Loader]> = {
@@ -75,6 +86,11 @@ const grammars: Record<string, [name: string, load: Loader]> = {
   ini: ['ini', () => import('@shikijs/langs/ini')],
   dotenv: ['dotenv', () => import('@shikijs/langs/dotenv')],
   xml: ['xml', () => import('@shikijs/langs/xml')],
+  uxml: ['xml', () => import('@shikijs/langs/xml')],
+  uss: ['uss', loadUss],
+  shaderlab: ['shaderlab', () => import('@shikijs/langs/shaderlab')],
+  hlsl: ['hlsl', () => import('@shikijs/langs/hlsl')],
+  glsl: ['glsl', () => import('@shikijs/langs/glsl')],
   diff: ['diff', () => import('@shikijs/langs/diff')]
 }
 
@@ -90,6 +106,11 @@ const extraLanguages: (monaco.languages.ILanguageExtensionPoint & { comment?: st
   { id: 'haskell', extensions: ['.hs'], aliases: ['Haskell'], comment: '--' },
   { id: 'zig', extensions: ['.zig'], aliases: ['Zig'], comment: '//' },
   { id: 'luau', extensions: ['.luau'], aliases: ['Luau'], comment: '--', block: ['--[[', ']]'] },
+  { id: 'uxml', extensions: ['.uxml'], aliases: ['UXML'], block: ['<!--', '-->'] },
+  { id: 'uss', extensions: ['.uss', '.tss'], aliases: ['USS'], block: ['/*', '*/'] },
+  { id: 'shaderlab', extensions: ['.shader'], aliases: ['ShaderLab'], comment: '//', block: ['/*', '*/'] },
+  { id: 'hlsl', extensions: ['.hlsl', '.cginc', '.compute', '.fx', '.hlsli', '.raytrace'], aliases: ['HLSL'], comment: '//', block: ['/*', '*/'] },
+  { id: 'glsl', extensions: ['.glsl', '.vert', '.frag'], aliases: ['GLSL'], comment: '//', block: ['/*', '*/'] },
   { id: 'diff', extensions: ['.diff', '.patch'], aliases: ['Diff'] }
 ]
 
@@ -162,7 +183,20 @@ export async function setupMonaco(theme: ThemeName): Promise<void> {
     decreaseIndentPattern: /^\s*((\b(elseif|else|end|until)\b)|\}|\))/
   }
   for (const id of ['lua', 'luau']) monaco.languages.setLanguageConfiguration(id, { indentationRules })
-  monaco.languages.register({ id: 'json', filenames: ['.prettierrc', '.eslintrc', '.babelrc'] })
+  monaco.languages.register({ id: 'json', filenames: ['.prettierrc', '.eslintrc', '.babelrc'], extensions: ['.asmdef', '.asmref', '.inputactions', '.shadergraph'] })
+  // Nomes com hífen, como .barra--cheia e -unity-font, contam como uma palavra só.
+  monaco.languages.setLanguageConfiguration('uss', { wordPattern: /[.#]?-{0,2}[\p{L}_][\p{L}\p{N}_-]*|#[0-9a-f]+/iu })
+  monaco.languages.setLanguageConfiguration('uxml', {
+    wordPattern: /[\p{L}_][\p{L}\p{N}_.-]*/u,
+    onEnterRules: [
+      {
+        beforeText: /<([\w:.-]+)(?:"[^"]*"|[^"/>])*>$/,
+        afterText: /^<\/[\w:.-]+>/,
+        action: { indentAction: monaco.languages.IndentAction.IndentOutdent }
+      },
+      { beforeText: /<([\w:.-]+)(?:"[^"]*"|[^"/>])*>$/, action: { indentAction: monaco.languages.IndentAction.Indent } }
+    ]
+  })
 
   for (const [languageId, [grammar, load]] of Object.entries(grammars))
     monaco.languages.registerTokensProviderFactory(languageId, {

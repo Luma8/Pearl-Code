@@ -14,7 +14,7 @@ const menus: [string, (string | null)[]][] = [
   ['Navegar', ['go.back', 'go.forward', null, 'go.file', 'go.line', 'go.symbol', 'go.projectSymbol', null, 'go.definition', 'go.definitionAside', 'go.implementation', 'go.references', null, 'tab.next', 'tab.previous', 'tab.moveLeft', 'tab.moveRight', 'view.revealActive']],
   ['Terminal', ['terminal.new', 'terminal.toggle', 'terminal.kill']],
   ['Roblox', ['roblox.new', null, 'roblox.sync', 'roblox.plugin']],
-  ['Unity', ['unity.script', 'unity.console', null, 'unity.connect', 'csharp.enable']]
+  ['Unity', ['unity.script', 'unity.screen', 'unity.console', null, 'unity.connect', 'csharp.enable']]
 ]
 
 /** Cada projeto tem sempre a mesma cor, tirada do nome da pasta. */

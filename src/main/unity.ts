@@ -2,7 +2,8 @@ import { app } from 'electron'
 import { existsSync, readFileSync } from 'node:fs'
 import { cp, mkdir, open, readdir, readFile, stat, writeFile } from 'node:fs/promises'
 import { dirname, join, relative, sep } from 'node:path'
-import type { UnityLog, UnityProject } from '../shared/types'
+import type { UnityLog, UnityPanel, UnityProject } from '../shared/types'
+import { filesWith } from './search'
 
 /** O pacote que o projeto Unity recebe; o código dele está em unity/. */
 const PACKAGE = 'com.pearlcode.unity'
@@ -41,6 +42,42 @@ export async function connect(root: string): Promise<void> {
   // Copia por cima, sem apagar: os .meta que o Unity criou precisam continuar os mesmos.
   await cp(source(), target(root), { recursive: true })
   await announce(root)
+}
+
+// ---------------------------------------------------------------- UI Toolkit
+
+const MAX_FONT = 30 * 1024 * 1024
+
+/** Arquivo de fonte do jogo, para o visualizador de telas. null se não existir. */
+export async function readFont(path: string): Promise<Uint8Array | null> {
+  if (!/\.(ttf|otf)$/i.test(path)) throw new Error('Este arquivo não é uma fonte.')
+  const size = (await stat(path).catch(() => null))?.size ?? 0
+  return size && size <= MAX_FONT ? new Uint8Array(await readFile(path)) : null
+}
+
+/** Os PanelSettings do projeto, que dizem como as telas acompanham o tamanho do monitor. */
+export async function panels(root: string): Promise<UnityPanel[]> {
+  const assets = join(root, 'Assets')
+  if (!existsSync(assets)) return []
+  const paths = await filesWith(assets, 'm_Script: \\{fileID: 19101, guid: 0000000000000000e000000000000000', '*.asset')
+  return Promise.all(
+    paths.map(async (path) => {
+      const text = await readFile(path, 'utf8')
+      const number = (name: string, fallback: number): number => Number(new RegExp(`^  ${name}: (-?[\\d.]+)`, 'm').exec(text)?.[1] ?? fallback)
+      const reference = /m_ReferenceResolution: \{x: ([\d.]+), y: ([\d.]+)\}/.exec(text)
+      const guid = /^  themeUss: .*guid: ([0-9a-f]{32})/m.exec(text)?.[1]
+      const [meta] = guid ? await filesWith(assets, `^guid: ${guid}`, '*.tss.meta') : []
+      return {
+        path,
+        mode: number('m_ScaleMode', 0),
+        scale: number('m_Scale', 1),
+        reference: [Number(reference?.[1] ?? 0), Number(reference?.[2] ?? 0)] as [number, number],
+        fit: number('m_ScreenMatchMode', 0),
+        match: number('m_Match', 0),
+        theme: meta ? meta.slice(0, -'.meta'.length) : null
+      }
+    })
+  )
 }
 
 // ---------------------------------------------------------------- projetos C#

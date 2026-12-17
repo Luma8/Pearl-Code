@@ -140,7 +140,15 @@ function createWindow(folder: string | null, initialFiles: FileTarget[] = []): v
     }
   }
 
-  win.once('ready-to-show', () => (bounds.maximized ? win.maximize() : win.show()))
+  // O aviso de que a página está pronta se perde se ela recarregar logo no começo, como o Vite faz no
+  // desenvolvimento. Sem o limite de tempo, o app ficaria aberto sem nenhuma janela à vista.
+  const reveal = (): void => {
+    clearTimeout(late)
+    if (!win.isDestroyed() && !win.isVisible()) bounds.maximized ? win.maximize() : win.show()
+  }
+  const late = setTimeout(reveal, 3000)
+  win.once('ready-to-show', reveal)
+  win.once('closed', () => clearTimeout(late))
   win.on('focus', () => emit(win.webContents, 'app:focus', null))
   win.webContents.on('render-process-gone', () => (s.canClose = true))
   win.webContents.on('did-fail-load', () => (s.canClose = true))
@@ -374,7 +382,9 @@ const handlers: Handlers = {
     s.unityConsole.start(s.root)
     return unity.describe(s.root)
   },
-  'unity:connect': (s) => unity.connect(needRoot(s))
+  'unity:connect': (s) => unity.connect(needRoot(s)),
+  'unity:panels': (s) => (s.root && s.unity ? unity.panels(s.root) : []),
+  'unity:font': (_, path) => unity.readFont(path)
 }
 
 ipcMain.handle('pearl', (event, channel: keyof Requests, args: never[]) => {
@@ -458,6 +468,7 @@ else {
     const current = folder ? open.find((s) => s.root !== null && relative(s.root, folder) === '') : open.at(-1)
     if (!current) return createWindow(folder, paths)
     if (current.win.isMinimized()) current.win.restore()
+    else if (!current.win.isVisible()) current.win.show()
     current.win.focus()
     emit(current.win.webContents, 'app:openFiles', paths)
   })

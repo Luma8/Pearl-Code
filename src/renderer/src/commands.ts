@@ -213,6 +213,7 @@ const list: Command[] = [
 
   { id: 'unity.connect', title: 'Unity: conectar este projeto…', run: unity.connectProject },
   { id: 'unity.script', title: 'Unity: novo script…', run: unity.newScript },
+  { id: 'unity.screen', title: 'Unity: ver a tela do UI Toolkit', key: 'Ctrl+K V', run: unity.showScreen },
   { id: 'unity.console', title: 'Unity: alternar console', run: () => set((s) => ({ panel: s.panel === 'unity' ? null : 'unity', reading: false })) },
 
   { id: 'settings.open', title: 'Abrir configurações', key: 'Ctrl+,', run: async () => ed.openFile(await call('settings:ensure')) },

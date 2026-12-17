@@ -43,6 +43,19 @@ export function listFiles(root: string, unity: boolean): Promise<string[]> {
   })
 }
 
+/** Caminhos dos arquivos que contêm a expressão. */
+export function filesWith(root: string, pattern: string, glob: string): Promise<string[]> {
+  return new Promise((resolve) => {
+    const args = ['--no-config', '--no-ignore', '--files-with-matches', '--max-filesize', '1M', '--glob', glob, '-e', pattern, '--', '.']
+    const child = spawn(rgPath, args, { cwd: root, stdio: ['ignore', 'pipe', 'ignore'], windowsHide: true })
+    const files: string[] = []
+    createInterface({ input: child.stdout })
+      .on('line', (line) => files.push(join(root, line)))
+      .on('close', () => resolve(files.sort()))
+    child.on('error', () => resolve([]))
+  })
+}
+
 interface RgText {
   text?: string
   bytes?: string

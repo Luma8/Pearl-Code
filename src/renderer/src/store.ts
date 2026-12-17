@@ -36,7 +36,7 @@ export async function call<K extends keyof Requests>(
 
 export interface Tab {
   id: string
-  kind: 'text' | 'image' | 'binary' | 'diff'
+  kind: 'text' | 'image' | 'binary' | 'diff' | 'screen'
   path: string | null
   name: string
   dirty: boolean
@@ -44,6 +44,8 @@ export interface Tab {
   dataUrl?: string
   size?: number
   diff?: { rel: string; from?: string; staged: boolean }
+  /** Arquivo .uxml desenhado nesta aba. */
+  screen?: string
 }
 
 /** Uma divisão do editor. O mesmo arquivo pode aparecer em mais de uma. */

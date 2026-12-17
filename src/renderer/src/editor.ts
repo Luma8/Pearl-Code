@@ -478,6 +478,8 @@ interface OpenOptions {
   aside?: boolean
   /** Abre em uma divisão nova deste lado. */
   side?: Side
+  /** Abre na divisão em uso mesmo que ela esteja mostrando uma tela. */
+  here?: boolean
 }
 
 const isOpen = (id: string): boolean => get().tabs.some((t) => t.id === id)
@@ -563,8 +565,15 @@ export async function navigate(direction: 'back' | 'forward'): Promise<void> {
   if (here) (direction === 'back' ? future : past).push(here)
 }
 
-export async function openFile(input: string, { preview = false, focus = true, at, aside = false, side }: OpenOptions = {}): Promise<void> {
+export async function openFile(input: string, { preview = false, focus = true, at, aside = false, side, here = false }: OpenOptions = {}): Promise<void> {
   const path = canonical(input)
+  // O código não cobre a tela que está sendo vista, se houver outro lugar para ele.
+  if (activeTab()?.screen && !aside && !side && !here) {
+    const { groups, activeGroup } = get()
+    const index = groups.findIndex((g) => g.id === activeGroup)
+    const free = groups[index - 1] ?? groups[index + 1]
+    if (free) focusGroup(free.id)
+  }
   if (at || aside) recordJump()
   if (!isOpen(path)) adopt(path, await call('fs:read', path))
 
@@ -581,6 +590,40 @@ export async function openFile(input: string, { preview = false, focus = true, a
   }
   if (at && docs.has(path)) reveal(at)
   if (focus) focusEditor()
+}
+
+let screens = 0
+/** Mostra a tela de um .uxml ao lado do código, que continua em foco. */
+export function openScreen(path: string): void {
+  const { tabs, groups, activeGroup: from } = get()
+  const known = tabs.find((t) => t.screen === path)
+  const shown = known && groups.find((g) => g.tabs.includes(known.id))
+  if (shown) return activate(known.id, shown.id)
+  const id = `screen:${++screens}`
+  set((s) => ({ tabs: [...s.tabs, { id, kind: 'screen', path: null, name: basename(path), dirty: false, screen: path }] }))
+  const index = groups.findIndex((g) => g.id === from)
+  const other = groups[index + 1] ?? (groups.length >= MAX_GROUPS ? groups[index - 1] : undefined)
+  if (other) {
+    focusGroup(other.id)
+    openHere(id, false)
+  } else if (groups[index].tabs.length) addGroup(groups, id, from, 'right', from)
+  else openHere(id, false)
+  if (get().groups.some((g) => g.id === from)) focusGroup(from)
+  focusEditor()
+}
+
+/** Abre o código sem cobrir a divisão `group`, onde está a tela. */
+export async function openBeside(path: string, at: { line: number; col: number }, group: number): Promise<void> {
+  const others = get().groups.filter((g) => g.id !== group)
+  const target = others.find((g) => g.tabs.includes(path)) ?? others.at(-1)
+  if (target) focusGroup(target.id)
+  await openFile(path, { at, side: target ? undefined : 'left', preview: !get().tabs.some((t) => t.id === path) })
+}
+
+/** Texto de um arquivo aberto, com o que ainda não foi salvo. */
+export const openText = (path: string): string | undefined => {
+  const doc = docs.get(path)
+  return doc && !doc.original ? doc.model.getValue() : undefined
 }
 
 /** Como "Ir para definição", mas sem perder de vista o lugar atual. */
@@ -725,6 +768,10 @@ async function retarget(id: string, path: string, saved: boolean): Promise<void>
 export async function pathRenamed(from: string, to: string): Promise<void> {
   for (const tab of get().tabs)
     if (tab.path && !tab.diff && isInside(tab.path, from)) await retarget(tab.id, to + tab.path.slice(from.length), false)
+    else if (tab.screen && isInside(tab.screen, from)) {
+      const screen = to + tab.screen.slice(from.length)
+      patchTab(tab.id, { screen, name: basename(screen) })
+    }
 }
 
 async function reload(id: string, force = false): Promise<void> {

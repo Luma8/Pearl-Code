@@ -13,6 +13,8 @@ import { connectLanguageServers } from './lsp'
 import { connectRoblox } from './roblox'
 import { connectTerminals } from './terminals'
 import { paintInterface } from './themes'
+import { watchScreenFiles } from './uitk/files'
+import { connectUiToolkit } from './uitk/language'
 import { connectUnity } from './unity'
 import { loadFolder, trackSession, watchDisk } from './workspace'
 import './styles.css'
@@ -35,6 +37,8 @@ async function start(): Promise<void> {
   connectLanguageServers()
   connectRoblox()
   connectUnity()
+  connectUiToolkit()
+  watchScreenFiles()
   watchDisk()
   trackSession()
   installKeybindings()
