@@ -33,6 +33,22 @@ const luauConfiguration = (sourcemap: string | null): unknown => ({
   completion: { enableFragmentAutocomplete: false, imports: { enabled: true } }
 })
 
+/**
+ * Enquanto espera a resposta de um caractere como o espaço, o Monaco ignora o que é digitado. Se ela vier
+ * vazia e a palavra seguinte já estiver escrita, a lista só apareceria na próxima letra; isto a pede de novo.
+ */
+function suggestWordLater(model: Model, from: monaco.Position, attempts = 10): void {
+  setTimeout(() => {
+    const editor = monaco.editor.getEditors().find((e) => e.getModel() === model && e.hasTextFocus())
+    const at = editor?.getPosition()
+    if (!editor || !at || at.lineNumber !== from.lineNumber) return
+    const controller = editor.getContribution('editor.contrib.suggestController') as unknown as { model: { state: number } }
+    if (controller.model.state !== 0) return attempts > 1 ? suggestWordLater(model, from, attempts - 1) : undefined
+    const { word, startColumn } = model.getWordUntilPosition(at)
+    if (word && startColumn === from.column) editor.trigger('pearl', 'editor.action.triggerSuggest', { auto: true })
+  }, 60)
+}
+
 /** A pessoa preferiu não ativar esta linguagem: não é um erro. */
 class Declined extends Error {}
 
@@ -69,6 +85,12 @@ const COMPLETION_KINDS = [
 ]
 const S = monaco.MarkerSeverity
 const SEVERITIES = [S.Error, S.Error, S.Warning, S.Info, S.Hint]
+
+/**
+ * O C# não sabe que o Unity chama os métodos sozinho e preenche os campos pelo Inspector. Seguir as dicas
+ * de "não usado" (IDE0051) e de "tornar somente leitura" (IDE0044) quebraria o jogo.
+ */
+const misleading = (d: lsp.Diagnostic): boolean => !!get().unity && /^IDE00(44|51)$/.test(String(d.code))
 
 const fromDiagnostic = (d: lsp.Diagnostic): monaco.editor.IMarkerData => ({
   ...fromRange(d.range),
@@ -307,7 +329,7 @@ class Client {
     const model = [...this.documents].find(([, d]) => d.uri === key)?.[0]
     if (!model) return
     this.diagnostics.set(key, diagnostics)
-    monaco.editor.setModelMarkers(model, `lsp:${this.server}`, diagnostics.map(fromDiagnostic))
+    monaco.editor.setModelMarkers(model, `lsp:${this.server}`, diagnostics.filter((d) => !misleading(d)).map(fromDiagnostic))
   }
 
   /** Mudar um arquivo pode criar erros em outro, então todos os abertos são conferidos. */
@@ -388,7 +410,10 @@ class Client {
             const result = await this.at<lsp.CompletionList | lsp.CompletionItem[]>('textDocument/completion', model, position, token, {
               context: { triggerKind: context.triggerKind + 1, triggerCharacter: context.triggerCharacter }
             })
-            if (!result) return { suggestions: [] }
+            if (!result) {
+              if (context.triggerCharacter) suggestWordLater(model, position)
+              return { suggestions: [] }
+            }
             const items = Array.isArray(result) ? result : result.items
             const word = model.getWordUntilPosition(position)
             const fallback = new monaco.Range(position.lineNumber, word.startColumn, position.lineNumber, position.column)

@@ -23,6 +23,7 @@ com o servidor já extraído (a subpasta `tools/net10.0/win-x64` do pacote).
 - `src/main/`: processo principal, com arquivos, busca (ripgrep), Git, terminal (node-pty),
   servidores de linguagem (`lsp.ts`) e janelas.
   - `roblox.ts`: API do Roblox, Rojo e StyLua.
+  - `unity.ts`: reconhece projetos Unity, instala o pacote neles e lê o console.
   - `csharp.ts`: instala o servidor de C# da Microsoft quando alguém ativa a linguagem.
 - `src/preload/`: a única ponte entre a interface e o sistema.
 - `src/renderer/src/`
@@ -35,6 +36,7 @@ com o servidor já extraído (a subpasta `tools/net10.0/win-x64` do pacote).
   - `components/`: a interface. As peças animadas ficam em `motion.tsx`.
   - `styles.css`: o visual. As regras da interface ficam dentro do `@scope`, que protege o Monaco e o terminal
     de nomes iguais aos nossos. Só o que deve mudar dentro deles fica fora.
+- `unity/`: o pacote que vai para dentro dos projetos Unity, em C#.
 - `i18n/`: tradução dos textos internos do Monaco.
 
 ## Adicionar uma linguagem
@@ -54,6 +56,21 @@ confere é descartado. Só há versões para Windows 64 bits.
   e renova a cópia a cada sete dias.
 - O servidor de C# executa as regras de compilação do projeto para entendê-lo. Por isso o app só o liga
   nas pastas em que a pessoa confirmou que confia.
+
+## Unity
+
+O comando "Unity: conectar este projeto…" copia a pasta `unity/` para `Packages/com.pearlcode.unity` do projeto.
+Os dois lados conversam por arquivos em `Library/PearlCode`, sem porta de rede:
+
+- `app.json`: o Pearl Code grava onde está instalado, para o Unity saber o que abrir.
+- `console.jsonl`: o pacote grava o console, uma mensagem por linha.
+
+Ao abrir um script, o pacote chama `Pearl Code.exe <projeto> <arquivo>:<linha>:<coluna>`. Os `.csproj` saem do
+gerador do pacote oficial `com.unity.ide.visualstudio`. Ao mudar algo em `unity/`, aumente a versão em
+`unity/package.json`; é por ela que o editor oferece a atualização.
+
+O `tests/unity.test.mjs` imita o console. Para testar também o C# com as bibliotecas do Unity, aponte `PEARL_UNITY`
+para um projeto que já tenha os `.csproj` gerados pelo pacote; o teste usa uma cópia.
 
 ## Símbolo
 

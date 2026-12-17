@@ -21,9 +21,13 @@ const globs = (value: string, prefix: string): string[] =>
       return ['--glob', prefix + pattern, '--glob', `${prefix}${pattern}/**`]
     })
 
-export function listFiles(root: string): Promise<string[]> {
+/** Arquivos internos do Unity, para projetos sem .gitignore. */
+const UNITY = ['!*.meta', '!/Library', '!/Temp', '!/Logs', '!/obj'].flatMap((glob) => ['--glob', glob])
+const base = (unity: boolean): string[] => (unity ? [...BASE, ...UNITY] : BASE)
+
+export function listFiles(root: string, unity: boolean): Promise<string[]> {
   return new Promise((resolve, reject) => {
-    const child = spawn(rgPath, [...BASE, '--files'], {
+    const child = spawn(rgPath, [...base(unity), '--files'], {
       cwd: root,
       stdio: ['ignore', 'pipe', 'ignore'],
       windowsHide: true
@@ -46,8 +50,8 @@ interface RgText {
 const toBuffer = (value: RgText): Buffer =>
   value.text !== undefined ? Buffer.from(value.text) : Buffer.from(value.bytes ?? '', 'base64')
 
-export function search(root: string, options: SearchOptions): { child: ChildProcess; result: Promise<SearchResult> } {
-  const args = [...BASE, '--json', '--crlf', '--max-filesize', '5M']
+export function search(root: string, unity: boolean, options: SearchOptions): { child: ChildProcess; result: Promise<SearchResult> } {
+  const args = [...base(unity), '--json', '--crlf', '--max-filesize', '5M']
   args.push(options.caseSensitive ? '--case-sensitive' : '--ignore-case')
   if (options.wholeWord) args.push('--word-regexp')
   if (!options.regex) args.push('--fixed-strings')

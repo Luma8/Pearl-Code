@@ -63,6 +63,7 @@ export function loadSettings(): Settings {
   settings = { ...defaultSettings, ...Object.fromEntries(valid) }
   // Os temas também mudaram de nome ("luma-dark" virou "pearl-dark").
   settings['workbench.theme'] = settings['workbench.theme'].endsWith('light') ? 'pearl-light' : 'pearl-dark'
+  if (settings['workbench.sidebarSide'] !== 'right') settings['workbench.sidebarSide'] = 'left'
   return settings
 }
 

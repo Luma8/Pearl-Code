@@ -4,6 +4,7 @@ import { languageName, monaco } from './monaco'
 import * as roblox from './roblox'
 import { attempt, call, get, set, type MenuItem, type SidebarView } from './store'
 import * as terms from './terminals'
+import * as unity from './unity'
 import * as ws from './workspace'
 
 export interface Command {
@@ -120,6 +121,12 @@ const list: Command[] = [
   { id: 'view.group2', title: 'Focar a segunda divisão', key: 'Ctrl+2', run: () => ed.focusGroupAt(1) },
   { id: 'view.group3', title: 'Focar a terceira divisão', key: 'Ctrl+3', run: () => ed.focusGroupAt(2) },
   { id: 'view.sidebar', title: 'Alternar barra lateral', key: 'Ctrl+B', run: () => set((s) => ({ sidebar: s.sidebar ? null : 'explorer', reading: false })) },
+  {
+    id: 'view.sidebarSide',
+    title: 'Mudar barra lateral de lado',
+    key: 'Ctrl+Shift+H',
+    run: () => ws.changeSettings({ 'workbench.sidebarSide': get().settings['workbench.sidebarSide'] === 'right' ? 'left' : 'right' })
+  },
   { id: 'view.reading', title: 'Alternar modo leitura', key: 'F9', run: () => set((s) => ({ reading: !s.reading })) },
   { id: 'view.problems', title: 'Alternar problemas', key: 'Ctrl+Shift+M', run: () => set((s) => ({ panel: s.panel === 'problems' ? null : 'problems', reading: false })) },
   { id: 'view.revealActive', title: 'Revelar arquivo ativo no explorador', run: () => { const path = ed.activeTab()?.path; if (path) return ws.revealInTree(path) } },
@@ -158,6 +165,10 @@ const list: Command[] = [
   { id: 'roblox.new', title: 'Roblox: novo projeto…', run: roblox.newProject },
   { id: 'roblox.sync', title: 'Roblox: ligar ou desligar sincronização com o Studio', run: roblox.toggleSync },
   { id: 'roblox.plugin', title: 'Roblox: instalar plugin no Studio…', run: roblox.installPlugin },
+
+  { id: 'unity.connect', title: 'Unity: conectar este projeto…', run: unity.connectProject },
+  { id: 'unity.script', title: 'Unity: novo script…', run: unity.newScript },
+  { id: 'unity.console', title: 'Unity: alternar console', run: () => set((s) => ({ panel: s.panel === 'unity' ? null : 'unity', reading: false })) },
 
   { id: 'settings.open', title: 'Abrir configurações', key: 'Ctrl+,', run: async () => ed.openFile(await call('settings:ensure')) },
   { id: 'settings.autoSave', title: 'Alternar salvamento automático', run: toggle('files.autoSave') },

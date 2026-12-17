@@ -1,9 +1,10 @@
 import { useEffect, useRef } from 'react'
-import { CircleX, Plus, Trash2, TriangleAlert, X } from 'lucide-react'
+import { CircleX, Eraser, Plus, Trash2, TriangleAlert, X } from 'lucide-react'
 import { hint, run } from '../commands'
 import { openFile } from '../editor'
 import { attempt, basename, relative, set, useStore } from '../store'
 import { Glider } from './motion'
+import { UnityConsole } from './UnityConsole'
 import { attachTerminal, killTerminal, showTerminal } from '../terminals'
 
 function TerminalHost({ id }: { id: number }) {
@@ -13,7 +14,7 @@ function TerminalHost({ id }: { id: number }) {
 }
 
 export function Panel() {
-  const { panel, panelHeight, terminals, activeTerminal, problems } = useStore()
+  const { unity, panel, panelHeight, terminals, activeTerminal, problems } = useStore()
   return (
     <section className="panel" style={{ height: panelHeight }} aria-label="Painel">
       <header>
@@ -23,8 +24,12 @@ export function Panel() {
         <button className="panel-tab" aria-pressed={panel === 'problems'} onClick={() => set({ panel: 'problems' })}>
           Problemas {problems.length > 0 && <span className="count">{problems.length}</span>}
         </button>
+        {unity && <button className="panel-tab" aria-pressed={panel === 'unity'} onClick={() => set({ panel: 'unity' })}>Unity</button>}
         </div>
         <span className="grow" />
+        {panel === 'unity' && (
+          <button className="icon" title="Limpar console" aria-label="Limpar console" onClick={() => set({ unityLogs: [] })}><Eraser size={14} /></button>
+        )}
         {panel === 'terminal' && (
           <>
             {terminals.length > 1 && (
@@ -43,6 +48,7 @@ export function Panel() {
         <button className="icon" title="Fechar painel" aria-label="Fechar painel" onClick={() => set({ panel: null })}><X size={15} /></button>
       </header>
       {panel === 'terminal' && activeTerminal !== null && <TerminalHost id={activeTerminal} />}
+      {panel === 'unity' && <UnityConsole />}
       {panel === 'problems' && (
         <div className="problems">
           {!problems.length && <p className="note">Nenhum problema nos arquivos abertos.</p>}

@@ -1,6 +1,6 @@
 import { existsSync, watch, type FSWatcher } from 'node:fs'
 import { mkdir, readdir, readFile, rename, stat, writeFile } from 'node:fs/promises'
-import { dirname, extname, join, sep } from 'node:path'
+import { dirname, extname, join, relative, sep } from 'node:path'
 import type { DirEntry, Encoding, FileContent, FsChange, WriteResult } from '../shared/types'
 import { decode, encode } from './encoding'
 
@@ -18,11 +18,17 @@ const IMAGES: Record<string, string> = {
 const HIDDEN = new Set(['.git', '.DS_Store', 'Thumbs.db'])
 const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' })
 
-export async function readDir(path: string): Promise<DirEntry[]> {
+/** O que o Unity gera na raiz do projeto e ninguém edita à mão. */
+const UNITY_ROOT = /^(Library|Temp|Logs|obj|UserSettings)$|\.(csproj|sln|slnx)$/i
+
+/** Com `unityRoot`, esconde os arquivos que o Unity cria sozinho. */
+export async function readDir(path: string, unityRoot: string | null): Promise<DirEntry[]> {
+  const isRoot = unityRoot !== null && relative(unityRoot, path) === ''
   const entries = await readdir(path, { withFileTypes: true })
   const result = await Promise.all(
     entries
       .filter((entry) => !HIDDEN.has(entry.name))
+      .filter((entry) => !unityRoot || !(entry.name.endsWith('.meta') || (isRoot && UNITY_ROOT.test(entry.name))))
       .map(async (entry) => {
         const full = join(path, entry.name)
         let dir = entry.isDirectory()
@@ -89,8 +95,17 @@ export async function move(from: string, to: string): Promise<void> {
   await rename(from, to)
 }
 
+/**
+ * No Unity, cada arquivo tem um .meta com a identidade dele. Sem o .meta do lado, as cenas perdem
+ * a ligação com o script, então os dois andam sempre juntos.
+ */
+export async function moveWithMeta(from: string, to: string): Promise<void> {
+  await move(from, to)
+  if (existsSync(`${from}.meta`) && !existsSync(`${to}.meta`)) await rename(`${from}.meta`, `${to}.meta`)
+}
+
 /** Observa a pasta inteira e entrega as mudanças agrupadas. */
-export function watchFolder(root: string, notify: (change: FsChange) => void): () => void {
+export function watchFolder(root: string, unity: boolean, notify: (change: FsChange) => void): () => void {
   let pending = new Map<string, 'rename' | 'change'>()
   let git = false
   let overflow = false
@@ -115,6 +130,8 @@ export function watchFolder(root: string, notify: (change: FsChange) => void): (
       if (!name) overflow = true
       else {
         const parts = name.split(/[\\/]/)
+        // O Unity mexe nestas pastas o tempo todo, e nada delas aparece no editor.
+        if (unity && /^(Library|Temp|Logs|obj)$/i.test(parts[0])) return
         const modules = parts.indexOf('node_modules')
         if (parts[0] === '.git') {
           if (name.endsWith('.lock') || !/^(HEAD|index|refs|packed-refs|FETCH_HEAD)$/.test(parts[1] ?? '')) return

@@ -64,6 +64,7 @@ export interface Settings {
   'workbench.theme': 'pearl-dark' | 'pearl-light'
   'workbench.restoreSession': boolean
   'workbench.animations': boolean
+  'workbench.sidebarSide': 'left' | 'right'
   'editor.fontSize': number
   'editor.fontFamily': string
   'editor.fontLigatures': boolean
@@ -83,6 +84,7 @@ export const defaultSettings: Settings = {
   'workbench.theme': 'pearl-dark',
   'workbench.restoreSession': true,
   'workbench.animations': true,
+  'workbench.sidebarSide': 'left',
   'editor.fontSize': 14,
   'editor.fontFamily': "'JetBrains Mono', Consolas, monospace",
   'editor.fontLigatures': false,
@@ -105,6 +107,27 @@ export interface FsChange {
   git: boolean
 }
 
+/** Arquivo pedido pela linha de comando, com o lugar onde parar: `arquivo.cs:12:5`. */
+export interface FileTarget {
+  path: string
+  at?: { line: number; col: number }
+}
+
+export interface UnityProject {
+  version: string
+  /** Situação do nosso pacote dentro do projeto. */
+  link: 'none' | 'outdated' | 'ready'
+}
+
+/** Uma mensagem do console do Unity, ou um aviso para apagar as anteriores. */
+export interface UnityLog {
+  type: 'log' | 'warning' | 'error' | 'clear-all' | 'clear-log' | 'clear-compile'
+  message: string
+  stack: string
+  compile: boolean
+  at: { path: string; line: number; col: number } | null
+}
+
 export type LanguageServerId = 'typescript' | 'python' | 'luau' | 'csharp'
 
 /** Mensagem JSON-RPC, sem o campo "jsonrpc". */
@@ -118,7 +141,7 @@ export interface LspMessage {
 
 export interface InitialState {
   folder: string | null
-  files: string[]
+  files: FileTarget[]
   recent: string[]
   settings: Settings
   settingsPath: string
@@ -181,6 +204,9 @@ export interface Requests {
   /** Liga a sincronização com o Studio e devolve o endereço. */
   'rojo:start': () => string
   'rojo:stop': () => void
+  /** Descreve o projeto Unity da pasta e passa a acompanhar o console dele. */
+  'unity:project': () => UnityProject | null
+  'unity:connect': () => void
 }
 
 /** Avisos main → renderer. */
@@ -197,7 +223,8 @@ export interface Events {
   /** A sincronização parou sem ninguém pedir. */
   'rojo:stopped': string
   'app:closeRequest': null
-  'app:openFiles': string[]
+  'app:openFiles': FileTarget[]
+  'unity:logs': UnityLog[]
   'app:focus': null
 }
 

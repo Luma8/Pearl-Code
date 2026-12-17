@@ -8,8 +8,11 @@ import {
   type Requests,
   type SearchOptions,
   type SearchResult,
-  type Settings
+  type Settings,
+  type UnityProject
 } from '../../shared/types'
+
+import type { LogEntry } from './unity'
 
 declare global {
   interface Window {
@@ -113,7 +116,7 @@ export interface State {
 
   sidebar: SidebarView | null
   sidebarWidth: number
-  panel: 'terminal' | 'problems' | null
+  panel: 'terminal' | 'problems' | 'unity' | null
   panelHeight: number
   terminals: { id: number; title: string }[]
   activeTerminal: number | null
@@ -131,6 +134,9 @@ export interface State {
   busy: string | null
   /** Projeto de Roblox da pasta e a sincronização com o Studio. */
   rojo: { project: string | null; address: string | null; starting: boolean }
+  /** Projeto Unity da pasta e o console dele. */
+  unity: UnityProject | null
+  unityLogs: LogEntry[]
 
   palette: Palette | null
   menu: { x: number; y: number; items: (MenuItem | null)[] } | null
@@ -176,6 +182,8 @@ export const useStore = create<State>(() => ({
   gitBusy: null,
   busy: null,
   rojo: { project: null, address: null, starting: false },
+  unity: null,
+  unityLogs: [],
 
   palette: null,
   menu: null,

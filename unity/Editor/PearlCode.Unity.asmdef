@@ -1,0 +1,7 @@
+{
+    "name": "PearlCode.Unity",
+    "rootNamespace": "PearlCode",
+    "references": ["Unity.VisualStudio.Editor"],
+    "includePlatforms": ["Editor"],
+    "autoReferenced": false
+}

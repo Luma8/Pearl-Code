@@ -1,15 +1,16 @@
 import { app, BrowserWindow, dialog, ipcMain, Menu, protocol, session, shell, type WebContents } from 'electron'
 import type { ChildProcess } from 'node:child_process'
-import { statSync } from 'node:fs'
+import { existsSync, statSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
-import { basename, extname, join, resolve, sep } from 'node:path'
-import type { Events, Requests, Settings } from '../shared/types'
+import { basename, extname, join, relative, resolve, sep } from 'node:path'
+import type { Events, FileTarget, Requests, Settings } from '../shared/types'
 import * as csharp from './csharp'
 import { decode } from './encoding'
 import * as files from './files'
 import * as git from './git'
 import { LanguageServers } from './lsp'
 import * as roblox from './roblox'
+import * as unity from './unity'
 import { listFiles, search } from './search'
 import {
   adoptOldProfile,
@@ -35,12 +36,15 @@ process.env.NoDefaultCurrentDirectoryInExePath = '1'
 interface Session {
   win: BrowserWindow
   root: string | null
-  initialFiles: string[]
+  /** A pasta aberta é um projeto Unity. */
+  unity: boolean
+  initialFiles: FileTarget[]
   stopWatching: () => void
   search: ChildProcess | null
   terminals: Terminals
   languages: LanguageServers
   rojo: roblox.RojoServer
+  unityConsole: unity.UnityConsole
   canClose: boolean
 }
 const sessions = new Map<number, Session>()
@@ -80,13 +84,16 @@ function openRoot(s: Session, path: string): string {
   if (!isDir(root)) throw new Error('A pasta não existe mais.')
   s.stopWatching()
   s.rojo.stop()
+  s.unityConsole.stop()
   s.root = root
-  s.stopWatching = files.watchFolder(root, (change) => emit(s.win.webContents, 'fs:changed', change))
+  s.unity = unity.isProject(root)
+  if (s.unity) void unity.announce(root).catch(() => {})
+  s.stopWatching = files.watchFolder(root, s.unity, (change) => emit(s.win.webContents, 'fs:changed', change))
   rememberFolder(root)
   return root
 }
 
-function createWindow(folder: string | null, initialFiles: string[] = []): void {
+function createWindow(folder: string | null, initialFiles: FileTarget[] = []): void {
   const { bounds } = getState()
   const offset = sessions.size * 28
   const win = new BrowserWindow({
@@ -112,6 +119,7 @@ function createWindow(folder: string | null, initialFiles: string[] = []): void 
   const s: Session = {
     win,
     root: null,
+    unity: false,
     initialFiles,
     stopWatching: () => {},
     search: null,
@@ -124,6 +132,7 @@ function createWindow(folder: string | null, initialFiles: string[] = []): void 
       (server) => emit(win.webContents, 'lsp:exit', server)
     ),
     rojo: new roblox.RojoServer((error) => error && emit(win.webContents, 'rojo:stopped', error)),
+    unityConsole: new unity.UnityConsole((logs) => emit(win.webContents, 'unity:logs', logs)),
     canClose: false
   }
   sessions.set(id, s)
@@ -151,6 +160,7 @@ function createWindow(folder: string | null, initialFiles: string[] = []): void 
     s.terminals.killAll()
     s.languages.stopAll()
     s.rojo.stop()
+    s.unityConsole.stop()
     sessions.delete(id)
   })
 
@@ -248,7 +258,9 @@ const handlers: Handlers = {
     s.stopWatching()
     s.stopWatching = () => {}
     s.rojo.stop()
+    s.unityConsole.stop()
     s.root = null
+    s.unity = false
     updateState({ lastFolder: null })
   },
   'app:newWindow': () => createWindow(null),
@@ -280,7 +292,7 @@ const handlers: Handlers = {
     })
     return result.response
   },
-  'fs:readDir': (_, path) => files.readDir(path),
+  'fs:readDir': (s, path) => files.readDir(path, s.unity ? s.root : null),
   'fs:read': (_, path) => files.readContent(path),
   'fs:write': async (_, path, text, encoding, expected) => {
     const result = await files.writeContent(path, text, encoding, expected)
@@ -299,14 +311,24 @@ const handlers: Handlers = {
     return result
   },
   'fs:mtime': (_, path) => files.mtime(path),
-  'fs:create': (_, path, dir) => files.create(path, dir),
-  'fs:rename': (_, from, to) => files.move(from, to),
-  'fs:trash': (_, path) => shell.trashItem(path),
+  'fs:create': async (s, path, dir) => {
+    await files.create(path, dir)
+    if (s.unity) await unity.scriptMoved(needRoot(s), null, path).catch(() => {})
+  },
+  'fs:rename': async (s, from, to) => {
+    if (!s.unity) return files.move(from, to)
+    await files.moveWithMeta(from, to)
+    await unity.scriptMoved(needRoot(s), from, to).catch(() => {})
+  },
+  'fs:trash': async (s, path) => {
+    await shell.trashItem(path)
+    if (s.unity && existsSync(`${path}.meta`)) await shell.trashItem(`${path}.meta`)
+  },
   'fs:reveal': (_, path) => shell.showItemInFolder(path),
-  'fs:listFiles': (s) => listFiles(needRoot(s)),
+  'fs:listFiles': (s) => listFiles(needRoot(s), s.unity),
   'search:run': (s, options) => {
     s.search?.kill()
-    const { child, result } = search(needRoot(s), options)
+    const { child, result } = search(needRoot(s), s.unity, options)
     s.search = child
     return result
   },
@@ -349,7 +371,13 @@ const handlers: Handlers = {
   'roblox:installPlugin': () => roblox.installPlugin(),
   'roblox:format': (s, path, text, tabSize, spaces) => roblox.format(s.root, path, text, tabSize, spaces),
   'rojo:start': (s) => s.rojo.start(needRoot(s)),
-  'rojo:stop': (s) => s.rojo.stop()
+  'rojo:stop': (s) => s.rojo.stop(),
+  'unity:project': (s) => {
+    if (!s.root || !s.unity) return null
+    s.unityConsole.start(s.root)
+    return unity.describe(s.root)
+  },
+  'unity:connect': (s) => unity.connect(needRoot(s))
 }
 
 ipcMain.handle('pearl', (event, channel: keyof Requests, args: never[]) => {
@@ -401,8 +429,9 @@ function serveApp(): void {
   })
 }
 
-/** Separa pasta e arquivos passados na linha de comando: `pearl-code . src/app.ts` */
-function parseArgs(argv: string[], cwd: string): { folder: string | null; files: string[] } {
+/** Separa pasta e arquivos passados na linha de comando: `pearl-code . src/app.ts:12:5` */
+function parseArgs(argv: string[], cwd: string): { folder: string | null; files: FileTarget[] } {
+  const isFile = (path: string): boolean => !!statSync(path, { throwIfNoEntry: false })?.isFile()
   const paths = argv
     .slice(1)
     .filter((arg) => !arg.startsWith('-'))
@@ -411,7 +440,11 @@ function parseArgs(argv: string[], cwd: string): { folder: string | null; files:
     .filter((path) => app.isPackaged || path !== app.getAppPath())
   return {
     folder: paths.find(isDir) ?? null,
-    files: paths.filter((path) => statSync(path, { throwIfNoEntry: false })?.isFile())
+    files: paths.flatMap((path): FileTarget[] => {
+      const [, file, line, col] = /^(.+?):(\d+)(?::(\d+))?$/.exec(path) ?? []
+      if (file && isFile(file)) return [{ path: file, at: { line: Number(line), col: Number(col ?? 1) } }]
+      return isFile(path) ? [{ path }] : []
+    })
   }
 }
 
@@ -423,8 +456,10 @@ if (!app.requestSingleInstanceLock()) app.quit()
 else {
   app.on('second-instance', (_event, argv, cwd) => {
     const { folder, files: paths } = parseArgs(argv, cwd)
-    const current = [...sessions.values()].at(-1)
-    if (folder || !current) return createWindow(folder, paths)
+    const open = [...sessions.values()]
+    // Pedir uma pasta que já está aberta leva para a janela dela. É o que o Unity faz a cada duplo clique.
+    const current = folder ? open.find((s) => s.root !== null && relative(s.root, folder) === '') : open.at(-1)
+    if (!current) return createWindow(folder, paths)
     if (current.win.isMinimized()) current.win.restore()
     current.win.focus()
     emit(current.win.webContents, 'app:openFiles', paths)

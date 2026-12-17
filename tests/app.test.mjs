@@ -7,6 +7,7 @@ import { join, resolve } from 'node:path'
 import { after, afterEach, before, test } from 'node:test'
 import electronPath from 'electron'
 import { _electron } from 'playwright-core'
+import { isolate } from './isolar.mjs'
 
 const appDir = resolve(import.meta.dirname, '..')
 const shots = process.env.SHOTS
@@ -30,6 +31,7 @@ async function launch(...args) {
     env: { ...process.env, ELECTRON_RENDERER_URL: '' }
   })
   page = await app.firstWindow()
+  await isolate(app)
   page.setDefaultTimeout(10_000)
   page.on('pageerror', (error) => errors.push(error.message))
   page.on('console', (message) => message.type() === 'error' && errors.push(message.text()))
@@ -288,6 +290,38 @@ test('troca o tema e mostra arquivo binário', async () => {
   await page.waitForSelector('html[data-theme="pearl-dark"]')
   await quickOpen('dados.bin')
   await page.getByText('é um arquivo binário').waitFor()
+})
+
+test('Ctrl+Shift+H muda a barra lateral de lado sem mexer no editor', async () => {
+  await quickOpen('Carrinho.tsx')
+  const x = async (selector) => (await page.locator(selector).first().boundingBox()).x
+  const layout = async () => [await x('.activity'), await x('.sidebar'), await x('.main')]
+  const isLeft = async () => { const [tools, side, main] = await layout(); return tools < side && side < main }
+  const isRight = async () => { const [tools, side, main] = await layout(); return main < side && side < tools }
+  const width = async () => (await page.locator('.sidebar').boundingBox()).width
+  const drag = async (dx) => {
+    const box = await page.locator('.resizer.x').first().boundingBox()
+    await page.mouse.move(box.x + box.width / 2, box.y + 200)
+    await page.mouse.down()
+    await page.mouse.move(box.x + box.width / 2 + dx, box.y + 200, { steps: 4 })
+    await page.mouse.up()
+  }
+  assert.ok(await isLeft(), 'o padrão é a esquerda')
+  await page.evaluate(() => (document.querySelector('.monaco-editor').dataset.same = 'sim'))
+  const before = await width()
+  await page.keyboard.press('Control+Shift+H')
+  await until(isRight, 'a barra deveria ir para a direita')
+  assert.equal(await page.locator('.monaco-editor[data-same]').count(), 1, 'o editor não pode ser recriado')
+  await page.waitForTimeout(500)
+  await shot('8-barra-direita')
+  await drag(-40)
+  assert.ok(Math.abs((await width()) - before - 40) <= 2, 'arrastar para a esquerda aumenta a barra')
+  await page.keyboard.press('Control+Shift+H')
+  await until(isLeft, 'a barra deveria voltar para a esquerda')
+  await page.waitForTimeout(500)
+  await drag(-40)
+  assert.ok(Math.abs((await width()) - before) <= 2, 'do outro lado, o mesmo gesto diminui')
+  await shot('8-barra-esquerda')
 })
 
 test('"Sem título" pede um destino ao salvar', async () => {

@@ -6,6 +6,7 @@ import { monaco } from './monaco'
 import { detectProject } from './roblox'
 import { basename, call, canonical, dirname, get, isInside, joinPath, notify, set, useStore } from './store'
 import { killTerminals } from './terminals'
+import { detectUnity } from './unity'
 
 // ---------------------------------------------------------------- pasta e sessão
 
@@ -29,7 +30,8 @@ export async function closeFolder(): Promise<void> {
 
 async function leaveFolder(): Promise<void> {
   // Zera a raiz antes de fechar as abas, para a sessão salva da pasta continuar intacta.
-  set({ root: null, tree: {}, expanded: {}, selected: null, editing: null, git: null, searchResult: null, commitMessage: '', rojo: { project: null, address: null, starting: false } })
+  set({ root: null, tree: {}, expanded: {}, selected: null, editing: null, git: null, searchResult: null, commitMessage: '', rojo: { project: null, address: null, starting: false }, unity: null, unityLogs: [] })
+  if (get().panel === 'unity') set({ panel: null })
   set((s) => ({ tabs: s.tabs.map((t) => ({ ...t, dirty: false })) }))
   await closeTabs(get().tabs.map((t) => t.id))
   killTerminals()
@@ -42,7 +44,7 @@ export async function loadFolder(): Promise<void> {
   const { root, settings } = get()
   if (!root) return
   document.title = `${basename(root)} — Pearl Code`
-  await Promise.all([loadDir(root), detectProject()])
+  await Promise.all([loadDir(root), detectProject(), detectUnity()])
   const saved = settings['workbench.restoreSession'] ? localStorage.getItem(sessionKey(root)) : null
   void refreshGit()
   if (!saved) return

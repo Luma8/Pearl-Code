@@ -1,4 +1,4 @@
-import { Blocks, ChevronRight, CircleX, TriangleAlert } from 'lucide-react'
+import { Blocks, Box, ChevronRight, CircleX, TriangleAlert } from 'lucide-react'
 import { run } from '../commands'
 import { toggleEol } from '../editor'
 import { activeIdOf, relative, useStore } from '../store'
@@ -21,8 +21,9 @@ function Crumbs() {
 }
 
 export function StatusBar() {
-  const { busy, rojo, gitBusy, problems, docInfo, cursor, reading, version, languageServers } = useStore()
+  const { busy, rojo, unity, unityLogs, gitBusy, problems, docInfo, cursor, reading, version, languageServers } = useStore()
   const errors = problems.filter((p) => p.severity === 'error').length
+  const unityErrors = unityLogs.filter((l) => l.type === 'error').length
   const selected = cursor.selected > 0 ? ` (${cursor.selected} selecionados)` : ''
   return (
     <footer className="statusbar">
@@ -40,6 +41,17 @@ export function StatusBar() {
           onClick={() => run('roblox.sync')}
         >
           <Blocks size={13} /> {rojo.starting ? 'Ligando…' : rojo.address ? 'Studio: ligado' : 'Studio: desligado'}
+        </button>
+      )}
+      {unity && (
+        <button
+          className="rojo"
+          data-on={unity.link === 'ready' ? '' : undefined}
+          title={unity.link === 'ready' ? `Console do Unity ${unity.version}` : 'Abrir scripts e ver o console do Unity no Pearl Code'}
+          onClick={() => run(unity.link === 'ready' ? 'unity.console' : 'unity.connect')}
+        >
+          <Box size={13} /> {{ ready: 'Unity', outdated: 'Unity: atualizar', none: 'Unity: conectar' }[unity.link]}
+          {unityErrors > 0 && <span className="error">{unityErrors}</span>}
         </button>
       )}
       <button title="Problemas" onClick={() => run('view.problems')}>

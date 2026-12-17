@@ -1,3 +1,4 @@
+import type { FileTarget } from '../../shared/types'
 import { setupMonaco } from './monaco'
 import '@fontsource-variable/geist'
 import '@fontsource/jetbrains-mono/400.css'
@@ -11,8 +12,13 @@ import { attempt, call, canonical, get, notify, set } from './store'
 import { connectLanguageServers } from './lsp'
 import { connectRoblox } from './roblox'
 import { connectTerminals } from './terminals'
+import { connectUnity } from './unity'
 import { loadFolder, trackSession, watchDisk } from './workspace'
 import './styles.css'
+
+async function openTargets(files: FileTarget[]): Promise<void> {
+  for (const { path, at } of files) await openFile(path, { at })
+}
 
 async function start(): Promise<void> {
   const { folder, files, ...initial } = await call('app:init')
@@ -27,13 +33,14 @@ async function start(): Promise<void> {
   connectTerminals()
   connectLanguageServers()
   connectRoblox()
+  connectUnity()
   watchDisk()
   trackSession()
   installKeybindings()
   window.pearl.on('settings:changed', (settings) => set({ settings }))
   window.pearl.on('app:busy', (busy) => set({ busy }))
   window.pearl.on('settings:invalid', (message) => notify(message, 'error'))
-  window.pearl.on('app:openFiles', (paths) => paths.forEach((path) => attempt(() => openFile(path))))
+  window.pearl.on('app:openFiles', (files) => attempt(() => openTargets(files)))
   window.pearl.on('app:closeRequest', () =>
     attempt(async () => {
       if (await confirmDiscard(get().tabs)) await call('app:confirmClose')
@@ -45,7 +52,7 @@ async function start(): Promise<void> {
   requestAnimationFrame(() =>
     attempt(async () => {
       await loadFolder()
-      for (const path of files) await openFile(path)
+      await openTargets(files)
     })
   )
 }

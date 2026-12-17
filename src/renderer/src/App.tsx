@@ -67,7 +67,7 @@ function ToolStripe() {
 function Toasts() {
   const toasts = useStore((s) => s.toasts)
   // Os avisos ficam sobre o editor, sem cobrir a barra lateral.
-  const side = useStore((s) => (s.reading ? 0 : 44 + (s.sidebar ? s.sidebarWidth : 0)))
+  const side = useStore((s) => (s.reading || s.settings['workbench.sidebarSide'] !== 'right' ? 0 : 44 + (s.sidebar ? s.sidebarWidth : 0)))
   return (
     <div className="toasts" role="status" style={{ '--side': `${side}px` }}>
       {toasts.map((toast) => (
@@ -86,6 +86,7 @@ export function App() {
   const theme = useStore((s) => s.settings['workbench.theme'])
   const { sidebar, sidebarWidth, panel, panelHeight, reading, menu, palette } = useStore()
   const motion = useStore((s) => s.settings['workbench.animations'])
+  const right = useStore((s) => s.settings['workbench.sidebarSide'] === 'right')
   const root = useStore((s) => s.root)
   const applied = useRef(theme)
 
@@ -108,7 +109,21 @@ export function App() {
   return (
     <div className="app" data-reading={reading || undefined} style={{ '--hue': projectHue(root) }}>
       <TitleBar />
-      <div className="body">
+      {/* Trocar de lado é só CSS: mudar a ordem aqui recriaria o editor. */}
+      <div className="body" data-side={right ? 'right' : 'left'}>
+        {!reading && <ToolStripe />}
+        {!reading && sidebar && (
+          <>
+            <aside className="sidebar" style={{ width: sidebarWidth }}>
+              <div key={sidebar} className="side-view">
+                {sidebar === 'explorer' && <Explorer />}
+                {sidebar === 'search' && <SearchView />}
+                {sidebar === 'git' && <GitView />}
+              </div>
+            </aside>
+            <Resizer axis="x" invert={right} value={sidebarWidth} min={180} max={640} onChange={(sidebarWidth) => set({ sidebarWidth })} />
+          </>
+        )}
         <main className="main">
           <EditorArea />
           {!reading && panel && (
@@ -118,19 +133,6 @@ export function App() {
             </>
           )}
         </main>
-        {!reading && sidebar && (
-          <>
-            <Resizer axis="x" invert value={sidebarWidth} min={180} max={640} onChange={(sidebarWidth) => set({ sidebarWidth })} />
-            <aside className="sidebar" style={{ width: sidebarWidth }}>
-              <div key={sidebar} className="side-view">
-                {sidebar === 'explorer' && <Explorer />}
-                {sidebar === 'search' && <SearchView />}
-                {sidebar === 'git' && <GitView />}
-              </div>
-            </aside>
-          </>
-        )}
-        {!reading && <ToolStripe />}
       </div>
       <StatusBar />
       {palette && <PaletteBox key={palette.kind === 'quick' ? palette.text : palette.placeholder} palette={palette} />}

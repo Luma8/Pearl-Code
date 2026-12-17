@@ -7,6 +7,7 @@ import { join, resolve } from 'node:path'
 import { after, afterEach, before, test } from 'node:test'
 import electronPath from 'electron'
 import { _electron } from 'playwright-core'
+import { isolate } from './isolar.mjs'
 
 const appDir = resolve(import.meta.dirname, '..')
 const shots = process.env.SHOTS
@@ -95,6 +96,7 @@ before(async () => {
     env: { ...process.env, ELECTRON_RENDERER_URL: '' }
   })
   page = await app.firstWindow()
+  await isolate(app)
   page.setDefaultTimeout(15_000)
   page.on('pageerror', (error) => errors.push(error.message))
   page.on('console', (message) => message.type() === 'error' && errors.push(message.text()))
