@@ -1,0 +1,7 @@
+#!/usr/bin/env sh
+# O mesmo que pearl.cmd, para o Git Bash. Volta na hora, sem prender o terminal.
+dir=$(dirname "$(realpath "$0")")
+(
+  unset ELECTRON_RUN_AS_NODE
+  ELECTRON_NO_ATTACH_CONSOLE=1 exec "$dir/../../Pearl Code.exe" "$@"
+) >/dev/null 2>&1 &

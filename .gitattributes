@@ -1,0 +1,3 @@
+# O comando "pearl" do terminal: o .cmd precisa de CRLF e o do Git Bash, de LF.
+*.cmd text eol=crlf
+build/bin/pearl text eol=lf

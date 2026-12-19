@@ -17,6 +17,13 @@ e rode `node --test --test-concurrency=1 tests/*.test.mjs`. Com `SHOTS=<pasta>`,
 O teste de C# precisa do .NET SDK 10 e baixa 67 MB; para evitar isso, aponte `PEARL_CSHARP` para uma pasta
 com o servidor já extraído (a subpasta `tools/net10.0/win-x64` do pacote).
 
+## Abrir pelo terminal
+
+O instalador põe o comando `pearl` no PATH do usuário, como o `code` do VS Code: `pearl .` abre a pasta atual,
+`pearl arquivo.cs:12` abre o arquivo na linha 12. Funciona no PowerShell, no cmd e no Git Bash, e o terminal volta na
+hora. Terminais que já estavam abertos durante a instalação precisam ser reabertos; o terminal do próprio Pearl já
+tem o comando. Os arquivos ficam em `build/bin/`, e o desinstalador tira a pasta do PATH.
+
 ## Onde fica cada coisa
 
 - `src/shared/types.ts`: contrato entre os processos. Toda chamada nova começa aqui.

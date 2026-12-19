@@ -1,5 +1,6 @@
 import { homedir } from 'node:os'
-import { basename } from 'node:path'
+import { basename, delimiter, join } from 'node:path'
+import { app } from 'electron'
 import { spawn, type IPty } from 'node-pty'
 
 let nextId = 1
@@ -18,6 +19,13 @@ export class Terminals {
     delete env.ELECTRON_RUN_AS_NODE
     delete env.NoDefaultCurrentDirectoryInExePath
     delete env.ELECTRON_RENDERER_URL
+    // O comando "pearl" já funciona aqui, mesmo que o app tenha aberto antes de o instalador mexer no PATH.
+    if (app.isPackaged) {
+      const key = Object.keys(env).find((name) => name.toUpperCase() === 'PATH') ?? 'PATH'
+      const bin = join(process.resourcesPath, 'bin')
+      const parts = (env[key] ?? '').split(delimiter).filter(Boolean)
+      if (!parts.some((part) => part.toLowerCase().replace(/\\+$/, '') === bin.toLowerCase())) env[key] = [...parts, bin].join(delimiter)
+    }
     const pty = spawn(file, [], { name: 'xterm-256color', cwd: cwd ?? homedir(), cols, rows, env })
     const id = nextId++
     this.ptys.set(id, pty)
