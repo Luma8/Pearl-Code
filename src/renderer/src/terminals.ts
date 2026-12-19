@@ -14,9 +14,10 @@ const views = new Map<number, View>()
 /** Saída que chegou antes de o terminal ficar pronto na interface. */
 const early = new Map<number, string>()
 
-export async function createTerminal(): Promise<void> {
+/** Cria o terminal e a vista dele, sem pôr na lista do painel. */
+async function openView(program?: 'claude'): Promise<{ id: number; title: string }> {
   const { settings } = get()
-  const { id, title } = await call('term:create', 100, 24)
+  const { id, title } = await call('term:create', 100, 24, program)
   const term = new Terminal({
     fontFamily: settings['editor.fontFamily'],
     fontSize: settings['terminal.fontSize'],
@@ -49,6 +50,11 @@ export async function createTerminal(): Promise<void> {
   views.set(id, { term, fit, element })
   term.write(early.get(id) ?? '')
   early.delete(id)
+  return { id, title }
+}
+
+export async function createTerminal(): Promise<void> {
+  const { id, title } = await openView()
   set((s) => ({ terminals: [...s.terminals, { id, title }], activeTerminal: id, panel: 'terminal' }))
 }
 
@@ -73,9 +79,28 @@ export function attachTerminal(id: number, host: HTMLElement): () => void {
   return () => observer.disconnect()
 }
 
+/** Abre o Claude Code na barra lateral. Se já estiver rodando, só volta para ele. */
+let claudeStarting: Promise<void> | null = null
+export function startClaude(): Promise<void> {
+  if (get().claudeTerminal !== null) return Promise.resolve()
+  claudeStarting ??= openView('claude')
+    .then(({ id }) => set({ claudeTerminal: id }))
+    .finally(() => (claudeStarting = null))
+  return claudeStarting
+}
+
+/** Escreve no terminal do Claude como se a pessoa tivesse digitado. */
+export function typeInClaude(text: string): void {
+  const id = get().claudeTerminal
+  if (id === null) return
+  void call('term:write', id, text)
+  views.get(id)?.term.focus()
+}
+
 function forget(id: number): void {
   views.get(id)?.term.dispose()
   views.delete(id)
+  if (id === get().claudeTerminal) return set({ claudeTerminal: null })
   set((s) => {
     const terminals = s.terminals.filter((t) => t.id !== id)
     return {
@@ -93,6 +118,8 @@ export function killTerminal(id: number): void {
 
 export function killTerminals(): void {
   for (const { id } of get().terminals) killTerminal(id)
+  const claude = get().claudeTerminal
+  if (claude !== null) killTerminal(claude)
 }
 
 export function connectTerminals(): void {

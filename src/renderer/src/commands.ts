@@ -164,6 +164,17 @@ const list: Command[] = [
     }
   },
   { id: 'view.git', title: 'Mostrar controle de versão', key: 'Ctrl+Shift+G', run: () => showView('git') },
+  { id: 'view.unity', title: 'Mostrar Unity', key: 'Ctrl+Shift+U', run: () => showView('unity') },
+  {
+    id: 'view.claude',
+    title: 'Mostrar Claude',
+    key: 'Ctrl+Shift+L',
+    run: () => {
+      // A interface do Claude Code precisa de espaço para não quebrar as linhas.
+      set((s) => ({ sidebarWidth: Math.max(s.sidebarWidth, 440) }))
+      showView('claude')
+    }
+  },
   { id: 'view.split', title: 'Dividir editor', key: 'Ctrl+\\', run: () => ed.split() },
   { id: 'view.group1', title: 'Focar a primeira divisão', key: 'Ctrl+1', run: () => ed.focusGroupAt(0) },
   { id: 'view.group2', title: 'Focar a segunda divisão', key: 'Ctrl+2', run: () => ed.focusGroupAt(1) },
@@ -310,6 +321,8 @@ export function installKeybindings(): void {
       const chord = chordOf(event)
       const inTerminal = (event.target as HTMLElement).closest?.('.terminal-view')
       if (inTerminal && SHELL_KEYS.has(chord)) return
+      // O Claude Code usa vários Ctrl+letra; com ele em uso, só os atalhos com Shift e as teclas F ficam com o editor.
+      if (inTerminal?.closest('.side-view') && !/^(Ctrl\+Shift\+|Ctrl\+(P|J|Tab)$|F\d)/.test(chord)) return
 
       if (chord === 'Ctrl+K') {
         pendingChord = Date.now()

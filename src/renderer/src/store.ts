@@ -100,7 +100,7 @@ export interface Problem {
   col: number
 }
 
-export type SidebarView = 'explorer' | 'search' | 'git'
+export type SidebarView = 'explorer' | 'search' | 'git' | 'unity' | 'claude'
 
 export interface State {
   platform: string
@@ -127,6 +127,8 @@ export interface State {
 
   sidebar: SidebarView | null
   sidebarWidth: number
+  /** O terminal em que o Claude Code roda, na barra lateral. Fica vivo ao trocar de área. */
+  claudeTerminal: number | null
   panel: 'terminal' | 'problems' | 'unity' | null
   panelHeight: number
   terminals: { id: number; title: string }[]
@@ -179,6 +181,7 @@ export const useStore = create<State>(() => ({
 
   sidebar: 'explorer',
   sidebarWidth: 270,
+  claudeTerminal: null,
   panel: null,
   panelHeight: 260,
   terminals: [],

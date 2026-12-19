@@ -7,7 +7,7 @@ import { Glider } from './motion'
 import { UnityConsole } from './UnityConsole'
 import { attachTerminal, killTerminal, showTerminal } from '../terminals'
 
-function TerminalHost({ id }: { id: number }) {
+export function TerminalHost({ id }: { id: number }) {
   const host = useRef<HTMLDivElement>(null)
   useEffect(() => attachTerminal(id, host.current!), [id])
   return <div ref={host} className="terminal-host" />

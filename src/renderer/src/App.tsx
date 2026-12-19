@@ -1,7 +1,9 @@
 import { useEffect, useRef } from 'react'
 import { CircleAlert, Files, GitBranch, Search, SquareTerminal, X } from 'lucide-react'
 import { commands, hint, run } from './commands'
+import { ClaudeView } from './components/ClaudeView'
 import { Explorer } from './components/Explorer'
+import { ClaudeLogo, UnityLogo } from './components/logos'
 import { GitView } from './components/GitView'
 import { EditorArea } from './components/EditorArea'
 import { Menu } from './components/Menu'
@@ -10,6 +12,7 @@ import { Panel } from './components/Panel'
 import { Resizer } from './components/Resizer'
 import { SearchView } from './components/SearchView'
 import { StatusBar } from './components/StatusBar'
+import { UnityView } from './components/UnityView'
 import { projectHue, TitleBar } from './components/TitleBar'
 import { Glider } from './components/motion'
 import { applyTheme } from './monaco'
@@ -18,7 +21,7 @@ import { animated, dismissToast, get, set, shownTheme, useStore, type SidebarVie
 
 interface Tool {
   command: string
-  icon: typeof Files
+  icon: typeof Files | typeof UnityLogo
   active: boolean
   toggle: () => void
   badge?: number
@@ -41,7 +44,7 @@ function Tools({ tools }: { tools: Tool[] }) {
 
 /** Em cima, o que abre na lateral; embaixo, o que abre no painel. */
 function ToolStripe() {
-  const { sidebar, panel } = useStore()
+  const { sidebar, panel, unity } = useStore()
   const pending = useStore((s) => (s.git ? s.git.staged.length + s.git.changes.length : 0))
   const errors = useStore((s) => s.problems.filter((p) => p.severity === 'error').length)
   const view = (id: SidebarView, icon: Tool['icon'], badge?: number): Tool => ({
@@ -53,7 +56,15 @@ function ToolStripe() {
   })
   return (
     <nav className="activity" aria-label="Áreas">
-      <Tools tools={[view('explorer', Files), view('search', Search), view('git', GitBranch, pending)]} />
+      <Tools
+        tools={[
+          view('explorer', Files),
+          view('search', Search),
+          view('git', GitBranch, pending),
+          ...(unity ? [view('unity', UnityLogo)] : []),
+          view('claude', ClaudeLogo)
+        ]}
+      />
       <span className="grow" />
       <Tools
         tools={[
@@ -121,6 +132,8 @@ export function App() {
                 {sidebar === 'explorer' && <Explorer />}
                 {sidebar === 'search' && <SearchView />}
                 {sidebar === 'git' && <GitView />}
+                {sidebar === 'unity' && <UnityView />}
+                {sidebar === 'claude' && <ClaudeView />}
               </div>
             </aside>
             <Resizer axis="x" invert={right} value={sidebarWidth} min={180} max={640} onChange={(sidebarWidth) => set({ sidebarWidth })} />

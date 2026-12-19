@@ -205,7 +205,10 @@ export interface Requests {
   'settings:ensure': () => string
   /** Pinta a barra de título do sistema durante a prévia de um tema. */
   'theme:preview': (name: ThemeName) => void
-  'term:create': (cols: number, rows: number) => { id: number; title: string }
+  /** Com program 'claude', o terminal executa o Claude Code na pasta aberta. */
+  'term:create': (cols: number, rows: number, program?: 'claude') => { id: number; title: string }
+  /** Onde está o comando claude, ou null se o Claude Code não estiver instalado. */
+  'claude:find': () => string | null
   'term:write': (id: number, data: string) => void
   'term:resize': (id: number, cols: number, rows: number) => void
   'term:kill': (id: number) => void
@@ -227,6 +230,8 @@ export interface Requests {
   'unity:connect': () => void
   'unity:panels': () => UnityPanel[]
   'unity:font': (path: string) => Uint8Array | null
+  /** Abre o projeto no editor do Unity da versão dele, instalado pelo Unity Hub. */
+  'unity:openEditor': () => void
 }
 
 /** Avisos main → renderer. */

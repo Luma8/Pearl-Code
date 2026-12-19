@@ -1,4 +1,5 @@
 import { app } from 'electron'
+import { spawn } from 'node:child_process'
 import { existsSync, readFileSync } from 'node:fs'
 import { cp, mkdir, open, readdir, readFile, stat, writeFile } from 'node:fs/promises'
 import { dirname, join, relative, sep } from 'node:path'
@@ -42,6 +43,31 @@ export async function connect(root: string): Promise<void> {
   // Copia por cima, sem apagar: os .meta que o Unity criou precisam continuar os mesmos.
   await cp(source(), target(root), { recursive: true })
   await announce(root)
+}
+
+/** O Unity.exe da versão do projeto, nas pastas em que o Unity Hub instala. */
+function editorFor(version: string): string | null {
+  const places = [join(process.env.ProgramFiles ?? 'C:\\Program Files', 'Unity', 'Hub', 'Editor')]
+  try {
+    const custom = JSON.parse(readFileSync(join(app.getPath('appData'), 'UnityHub', 'secondaryInstallPath.json'), 'utf8'))
+    if (typeof custom === 'string' && custom) places.unshift(custom)
+  } catch {
+    // Sem o arquivo, o Hub usa só a pasta padrão.
+  }
+  return places.map((place) => join(place, version, 'Editor', 'Unity.exe')).find((path) => existsSync(path)) ?? null
+}
+
+/** Abre o projeto no Unity. Se ele já estiver aberto, o próprio Unity avisa. */
+export async function openEditor(root: string): Promise<void> {
+  const { version } = describe(root)
+  const exe = process.platform === 'win32' ? editorFor(version) : null
+  if (!exe) throw new Error(`Não encontrei o Unity ${version}. Instale essa versão pelo Unity Hub, ou abra o projeto por ele.`)
+  const child = spawn(exe, ['-projectPath', root], { detached: true, stdio: 'ignore' })
+  await new Promise<void>((done, fail) => {
+    child.once('spawn', done)
+    child.once('error', fail)
+  })
+  child.unref()
 }
 
 // ---------------------------------------------------------------- UI Toolkit

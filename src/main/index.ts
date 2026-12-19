@@ -5,6 +5,7 @@ import { readFile } from 'node:fs/promises'
 import { basename, extname, join, relative, resolve, sep } from 'node:path'
 import { themeOf, type ThemeName } from '../shared/themes'
 import type { Events, FileTarget, Requests, Settings } from '../shared/types'
+import { findClaude, launchOf } from './claude'
 import * as csharp from './csharp'
 import { decode } from './encoding'
 import * as files from './files'
@@ -355,7 +356,13 @@ const handlers: Handlers = {
   },
   'settings:ensure': () => ensureSettingsFile(),
   'theme:preview': ({ win }, name) => applyTitleBar(win, name),
-  'term:create': (s, cols, rows) => s.terminals.create(s.root, getSettings()['terminal.shell'], cols, rows),
+  'term:create': async (s, cols, rows, program) => {
+    if (program !== 'claude') return s.terminals.create(s.root, getSettings()['terminal.shell'], cols, rows)
+    const path = await findClaude()
+    if (!path) throw new Error('O Claude Code não está instalado.')
+    return s.terminals.create(s.root, '', cols, rows, { ...launchOf(path), title: 'Claude' })
+  },
+  'claude:find': () => findClaude(),
   'term:write': (s, id, data) => s.terminals.write(id, data),
   'term:resize': (s, id, cols, rows) => s.terminals.resize(id, cols, rows),
   'term:kill': (s, id) => s.terminals.kill(id),
@@ -384,7 +391,8 @@ const handlers: Handlers = {
   },
   'unity:connect': (s) => unity.connect(needRoot(s)),
   'unity:panels': (s) => (s.root && s.unity ? unity.panels(s.root) : []),
-  'unity:font': (_, path) => unity.readFont(path)
+  'unity:font': (_, path) => unity.readFont(path),
+  'unity:openEditor': (s) => unity.openEditor(needRoot(s))
 }
 
 ipcMain.handle('pearl', (event, channel: keyof Requests, args: never[]) => {

@@ -81,6 +81,12 @@ gerador do pacote oficial `com.unity.ide.visualstudio`. Ao mudar algo em `unity/
 O `tests/unity.test.mjs` imita o console. Para testar também o C# com as bibliotecas do Unity, aponte `PEARL_UNITY`
 para um projeto que já tenha os `.csproj` gerados pelo pacote; o teste usa uma cópia.
 
+### Área do Unity
+
+Em projetos Unity, a barra lateral ganha o botão com o cubo do Unity (`Ctrl+Shift+U`): versão do projeto, situação da
+conexão, abrir o projeto no Unity da versão certa (procurado nas pastas do Unity Hub), novo script, console, os erros
+recentes e a lista das telas do UI Toolkit.
+
 ### Telas do UI Toolkit
 
 Com um `.uxml` ou `.uss` aberto, `Ctrl+K V` (ou o botão "Ver a tela") mostra a tela ao lado, redesenhada enquanto se
@@ -89,6 +95,14 @@ digita. Clicar em um elemento leva à linha dele e lista as regras aplicadas, co
 O desenho é do Pearl Code, sem abrir o Unity, então há limites: o que o C# preenche fica vazio, componentes próprios
 do projeto aparecem como uma caixa, e fontes, sombras e bordas não saem idênticas. As medidas padrão em `uitk/theme.ts`
 e as contas de escala e de espaço entre letras foram conferidas no Unity 6000.6; o `tests/telas.test.mjs` as protege.
+
+## Claude
+
+O botão com a estrela do Claude (`Ctrl+Shift+L`) abre o Claude Code em um terminal na barra lateral, na pasta do
+projeto. O Pearl Code só usa o comando `claude` que já estiver instalado, e nunca instala nem baixa nada. Com o Claude em
+uso, os atalhos com `Ctrl` e uma letra vão para ele, e só os com `Ctrl+Shift` ficam com o editor. O botão `@` escreve o
+caminho do arquivo aberto na conversa. O `tests/barra.test.mjs` usa um `claude.cmd` falso, para não gastar a conta de
+ninguém.
 
 ## Temas
 

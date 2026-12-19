@@ -13,8 +13,9 @@ export class Terminals {
     private onExit: (id: number, code: number) => void
   ) {}
 
-  create(cwd: string | null, shell: string, cols: number, rows: number): { id: number; title: string } {
-    const file = shell || (process.platform === 'win32' ? 'powershell.exe' : process.env.SHELL || '/bin/bash')
+  /** Abre um terminal com o shell da pessoa, ou com um programa no lugar dele (como o Claude Code). */
+  create(cwd: string | null, shell: string, cols: number, rows: number, program?: { file: string; args: string[]; title: string }): { id: number; title: string } {
+    const file = program?.file ?? (shell || (process.platform === 'win32' ? 'powershell.exe' : process.env.SHELL || '/bin/bash'))
     const env = { ...process.env, TERM_PROGRAM: 'Pearl Code', COLORTERM: 'truecolor' } as Record<string, string>
     delete env.ELECTRON_RUN_AS_NODE
     delete env.NoDefaultCurrentDirectoryInExePath
@@ -26,7 +27,7 @@ export class Terminals {
       const parts = (env[key] ?? '').split(delimiter).filter(Boolean)
       if (!parts.some((part) => part.toLowerCase().replace(/\\+$/, '') === bin.toLowerCase())) env[key] = [...parts, bin].join(delimiter)
     }
-    const pty = spawn(file, [], { name: 'xterm-256color', cwd: cwd ?? homedir(), cols, rows, env })
+    const pty = spawn(file, program?.args ?? [], { name: 'xterm-256color', cwd: cwd ?? homedir(), cols, rows, env })
     const id = nextId++
     this.ptys.set(id, pty)
 
@@ -49,7 +50,7 @@ export class Terminals {
       }
       if (this.ptys.delete(id)) this.onExit(id, exitCode)
     })
-    return { id, title: basename(file).replace(/\.exe$/i, '') }
+    return { id, title: program?.title ?? basename(file).replace(/\.exe$/i, '') }
   }
 
   write(id: number, data: string): void {
