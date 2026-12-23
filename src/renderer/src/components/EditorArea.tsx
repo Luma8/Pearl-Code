@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useLayoutEffect, useRef, useState, type DragEvent } from 'react'
-import { AppWindow, Columns2, X } from 'lucide-react'
+import { AppWindow, Columns2, CopyX, GitCompare, X } from 'lucide-react'
 import { commands, hint, run } from '../commands'
 import { activate, closeTabs, focusGroup, mountPane, moveTab, openFile, pin, resizeGroup, split, type Side } from '../editor'
 import { attempt, basename, call, dirname, useStore, type Group, type Tab } from '../store'
@@ -9,6 +9,7 @@ import { FileIcon } from './FileIcon'
 import { openMenu } from './Menu'
 import { Glider, Typewriter } from './motion'
 import { Resizer } from './Resizer'
+import { ReviewView } from './ReviewView'
 import { ScreenView } from './ScreenView'
 
 const TAB = 'application/x-pearl-tab'
@@ -101,7 +102,7 @@ function Tabs({ group, tabs }: { group: Group; tabs: Tab[] }) {
             ])
           }
         >
-          <FileIcon name={tab.name} />
+          {tab.kind === 'review' ? <GitCompare size={15} className="review-icon" /> : <FileIcon name={tab.name} />}
           <span className="label">{tab.name}</span>
           {tab.screen && <span className="tag">tela</span>}
           {tab.diff && <span className="tag">{tab.diff.staged ? 'preparado' : 'diff'}</span>}
@@ -237,6 +238,9 @@ function GroupView({ group, active, dragging }: { group: Group; active: boolean;
           <button className="split" title={hint('view.split')} aria-label="Dividir editor" onClick={() => split(undefined, group.id)}>
             <Columns2 size={16} strokeWidth={1.6} />
           </button>
+          <button className="split" title="Fechar todas as abas" aria-label="Fechar todas as abas" onClick={() => attempt(() => closeTabs(group.tabs, group.id))}>
+            <CopyX size={16} strokeWidth={1.6} />
+          </button>
         </div>
       )}
       {tab?.diff && (
@@ -251,6 +255,7 @@ function GroupView({ group, active, dragging }: { group: Group; active: boolean;
         <div ref={diff} className="code-host" data-shown={tab?.kind === 'diff' || undefined} />
         {!tab && <Welcome />}
         {tab?.screen && <ScreenView key={tab.screen} path={tab.screen} group={group.id} />}
+        {tab?.kind === 'review' && <ReviewView />}
         {tab?.kind === 'image' && (
           <figure className="image-view">
             <img src={tab.dataUrl} alt={tab.name} />

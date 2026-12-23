@@ -1,6 +1,6 @@
-import { ArrowDown, ArrowUp, FileInput, GitBranch, Minus, Plus, Undo2 } from 'lucide-react'
+import { ArrowDown, ArrowUp, FileInput, GitBranch, GitCompare, Minus, Plus, Undo2 } from 'lucide-react'
 import type { GitChange } from '../../../shared/types'
-import { run } from '../commands'
+import { hint, run } from '../commands'
 import { openDiff, openFile } from '../editor'
 import { activeIdOf, attempt, basename, set, useStore } from '../store'
 import { gitDiscard, gitStage, gitUnstage } from '../workspace'
@@ -78,7 +78,10 @@ export function GitView() {
   const total = git.staged.length + git.changes.length
   return (
     <>
-      <header className="side-head"><h2>Controle de versão</h2></header>
+      <header className="side-head">
+        <h2>Controle de versão</h2>
+        <button title={hint('git.review')} aria-label="Revisar mudanças" onClick={() => run('git.review')}><GitCompare size={15} /></button>
+      </header>
       <div className="git-top">
         <div className="branch-row">
           <button className="branch" title="Trocar ou criar branch" onClick={() => run('git.branch')}>

@@ -2,6 +2,7 @@ import { themeNames, themeOf, type ThemeName } from '../../shared/themes'
 import * as ed from './editor'
 import { enableCsharp, restartLanguageServers } from './lsp'
 import { languageName, monaco } from './monaco'
+import { goToChange } from './review/marks'
 import * as roblox from './roblox'
 import { attempt, call, get, set, shownTheme, type MenuItem, type SidebarView } from './store'
 import * as terms from './terminals'
@@ -212,6 +213,9 @@ const list: Command[] = [
 
   { id: 'explorer.newFile', title: 'Novo arquivo na pasta', run: () => ws.startCreate(false) },
   { id: 'explorer.newFolder', title: 'Nova pasta', run: () => ws.startCreate(true) },
+  { id: 'git.review', title: 'Git: revisar mudanças', key: 'Ctrl+Shift+D', run: ed.openReview },
+  { id: 'git.nextChange', title: 'Git: próxima mudança no arquivo', key: 'Alt+F5', run: () => goToChange(ed.getEditor(), 1) },
+  { id: 'git.previousChange', title: 'Git: mudança anterior no arquivo', key: 'Shift+Alt+F5', run: () => goToChange(ed.getEditor(), -1) },
   { id: 'git.commit', title: 'Git: commitar', run: ws.gitCommit },
   { id: 'git.branch', title: 'Git: trocar ou criar branch…', run: () => ws.pickBranch(attempt) },
   { id: 'git.push', title: 'Git: enviar (push)', run: ws.gitPush },

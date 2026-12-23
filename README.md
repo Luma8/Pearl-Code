@@ -48,6 +48,19 @@ tem o comando. Os arquivos ficam em `build/bin/`, e o desinstalador tira a pasta
 - `unity/`: o pacote que vai para dentro dos projetos Unity, em C#.
 - `i18n/`: tradução dos textos internos do Monaco.
 
+## Revisar mudanças
+
+A margem do editor marca o que mudou desde a última versão aceita: verde para linhas novas, azul para alteradas e uma
+seta vermelha onde algo foi apagado. Clicar na marca mostra como era, com botões para desfazer ou aceitar só aquele
+trecho. `Alt+F5` e `Shift+Alt+F5` andam entre as mudanças do arquivo.
+
+`Ctrl+Shift+D`, ou o botão "Revisar" na área do Claude, junta todos os arquivos alterados em uma página, com o antes e o
+depois lado a lado. **Aceitar** prepara o trecho para o commit (é o mesmo que o `git add -p`) e **Desfazer** devolve o
+trecho ao que era; "Voltar atrás" recupera o último desfeito. A lista mostra tudo o que mudou na pasta, não só o que o
+Claude fez.
+
+O cálculo dos trechos fica em `src/renderer/src/review/`.
+
 ## Adicionar uma linguagem
 
 Inclua o servidor em `src/main/lsp.ts` (como executar) e em `LANGUAGES`, `NAMES` e `LanguageServerId`

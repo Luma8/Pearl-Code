@@ -15,6 +15,7 @@ import { connectTerminals } from './terminals'
 import { paintInterface } from './themes'
 import { watchScreenFiles } from './uitk/files'
 import { connectUiToolkit } from './uitk/language'
+import { connectMarks } from './review/marks'
 import { connectUnity } from './unity'
 import { loadFolder, trackSession, watchDisk } from './workspace'
 import './styles.css'
@@ -33,6 +34,7 @@ async function start(): Promise<void> {
   await Promise.all([setupMonaco(initial.settings['workbench.theme']), document.fonts.load('14px "JetBrains Mono"'), document.fonts.load('13px "Geist Variable"')])
 
   connectEditors()
+  connectMarks()
   connectTerminals()
   connectLanguageServers()
   connectRoblox()

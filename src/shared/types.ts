@@ -197,6 +197,10 @@ export interface Requests {
   'git:discard': (changes: GitChange[]) => void
   'git:commit': (message: string) => void
   'git:show': (rel: string, staged: boolean) => string
+  /** Texto do arquivo no índice, ou null se não há com o que comparar. */
+  'git:base': (rel: string) => string | null
+  /** Põe um texto no índice, desde que ele ainda tenha o conteúdo esperado. */
+  'git:stageText': (rel: string, text: string, expected: string) => void
   'git:branches': () => string[]
   'git:checkout': (branch: string, create: boolean) => void
   'git:push': () => void

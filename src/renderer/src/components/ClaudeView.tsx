@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
-import { AtSign, ExternalLink, RotateCcw, Square } from 'lucide-react'
+import { AtSign, ExternalLink, GitCompare, RotateCcw, Square } from 'lucide-react'
+import { hint, run } from '../commands'
 import { activeTab } from '../editor'
 import { attempt, call, relative, useStore } from '../store'
 import { killTerminal, startClaude, typeInClaude } from '../terminals'
@@ -32,6 +33,7 @@ export function ClaudeView() {
     const path = activeTab()?.path
     if (path) typeInClaude(`@${relative(path).replaceAll('\\', '/')} `)
   }
+  const changes = useStore((s) => s.git?.changes.length ?? 0)
   const hasFile = useStore(() => !!activeTab()?.path)
 
   return (
@@ -39,6 +41,11 @@ export function ClaudeView() {
       <header className="side-head">
         <ClaudeLogo size={15} />
         <h2>Claude</h2>
+        {changes > 0 && (
+          <button className="review-changes" title={hint('git.review')} onClick={() => run('git.review')}>
+            <GitCompare size={13} /> Revisar {changes}
+          </button>
+        )}
         {id !== null && (
           <>
             <button title="Mencionar o arquivo aberto" aria-label="Mencionar o arquivo aberto" disabled={!hasFile} onClick={mention}><AtSign size={14} /></button>

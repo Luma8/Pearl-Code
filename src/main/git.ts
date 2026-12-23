@@ -1,12 +1,14 @@
 import { spawn } from 'node:child_process'
+import { readFile } from 'node:fs/promises'
 import { join, normalize } from 'node:path'
 import type { GitChange, GitStatus } from '../shared/types'
+import { decode, encode } from './encoding'
 
 // core.fsmonitor pode apontar para um programa qualquer dentro do .git/config de um projeto
 // baixado; desligar evita executá-lo só por abrir a pasta.
 const SAFE = ['--no-optional-locks', '--literal-pathspecs', '-c', 'core.fsmonitor=false', '-c', 'core.quotepath=false']
 
-function git(cwd: string, args: string[], input?: string): Promise<Buffer> {
+function git(cwd: string, args: string[], input?: string | Buffer): Promise<Buffer> {
   return new Promise((resolve, reject) => {
     const child = spawn('git', [...SAFE, ...args], {
       cwd,
@@ -133,6 +135,28 @@ export async function commit(root: string, message: string): Promise<void> {
 /** Versão de comparação: HEAD para o que está preparado, índice para o que não está. */
 export async function show(root: string, rel: string, staged: boolean): Promise<Buffer> {
   return git(await requireRepo(root), ['show', `${staged ? 'HEAD' : ''}:${rel}`]).catch(() => Buffer.alloc(0))
+}
+
+/** No Git LFS o índice guarda só um ponteiro, que não serve para comparar. */
+const isPointer = (buffer: Buffer): boolean => buffer.subarray(0, 40).toString().startsWith('version https://git-lfs')
+
+/** Texto do arquivo no índice. null se o Git não o acompanha, se está em conflito ou se não é texto. */
+export async function base(root: string, rel: string): Promise<string | null> {
+  const buffer = await git(await requireRepo(root), ['show', `:${rel}`]).catch(() => null)
+  return buffer && !isPointer(buffer) ? (decode(buffer)?.text ?? null) : null
+}
+
+/** Grava um texto no índice sem tocar no arquivo do disco: é assim que um trecho só vai para o commit. */
+export async function stageText(root: string, rel: string, text: string, expected: string): Promise<void> {
+  const repo = await requireRepo(root)
+  const entry = /^(\d+) [0-9a-f]+ 0\t/.exec((await git(repo, ['ls-files', '-s', '--', rel])).toString())
+  const current = entry && decode(await git(repo, ['show', `:${rel}`]))
+  if (!entry || !current || current.text !== expected) throw new Error('O arquivo mudou no Git enquanto você olhava. Tente de novo.')
+  // Sem acentos o índice parece UTF-8; quem diz a codificação verdadeira é o arquivo do disco.
+  const disk = decode(await readFile(join(repo, rel)).catch(() => Buffer.alloc(0)))
+  const { buffer } = encode(text, disk?.encoding === 'windows1252' && /^[\x00-\x7f]*$/.test(current.text) ? 'windows1252' : current.encoding)
+  const sha = (await git(repo, ['hash-object', '-w', '--stdin'], buffer)).toString().trim()
+  await git(repo, ['update-index', '--cacheinfo', `${entry[1]},${sha},${rel}`])
 }
 
 export async function branches(root: string): Promise<string[]> {

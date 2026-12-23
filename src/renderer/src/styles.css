@@ -334,6 +334,43 @@ body {
   .diff-bar { display: flex; align-items: center; gap: 8px; flex: none; padding: 0 16px 6px; font-size: 12px; color: var(--muted); }
   .diff-bar button { margin-left: auto; color: var(--accent); padding: 3px 8px; }
   .diff-bar button:hover { background: var(--hover); }
+  /* ---------- revisão das mudanças ---------- */
+  .review-icon { color: var(--accent); flex: none; }
+  .side-head .review-changes { width: auto; display: flex; align-items: center; gap: 5px; padding: 0 9px; margin-right: 4px; font-size: 12px; color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, transparent); }
+  .review { position: absolute; inset: 0; display: flex; flex-direction: column; container-type: inline-size; }
+  .r-bar { display: flex; align-items: center; gap: 8px; flex: none; min-height: 44px; padding: 4px 16px 8px; color: var(--muted); font-size: 12.5px; }
+  .r-bar .label { flex: 1; min-width: 0; }
+  .r-bar button { display: flex; align-items: center; gap: 6px; flex: none; white-space: nowrap; }
+  .r-bar button:not(.primary) { color: var(--accent); padding: 6px 10px; }
+  .r-bar button:not(.primary):hover { background: var(--hover); }
+  .r-list { flex: 1; min-height: 0; overflow: auto; padding: 2px 16px 40px; }
+  .r-card { margin-bottom: 14px; border-radius: 10px; background: var(--raised); box-shadow: 0 0 0 1px var(--edge); }
+  .r-card > header { position: sticky; top: -2px; z-index: 2; display: flex; align-items: center; gap: 4px; height: 40px; padding: 0 8px 0 4px; border-radius: 10px; background: var(--raised); }
+  .r-card > header > button:not(.r-title) { width: 28px; height: 28px; display: grid; place-items: center; flex: none; color: var(--muted); }
+  .r-card > header > button:not(.r-title):hover { background: var(--hover); color: var(--text); }
+  .r-card .mark { font-size: 11px; margin: 0 8px; }
+  .r-title { flex: 1; min-width: 0; height: 32px; display: flex; align-items: center; gap: 7px; padding: 0 8px; text-align: left; color: var(--text); }
+  .r-title .label { flex: 0 1 auto; font-weight: 600; }
+  .r-title .dir { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-size: 11.5px; }
+  .r-title .chevron { flex: none; color: var(--muted); transition: rotate 0.22s var(--spring); }
+  .r-title[aria-expanded='true'] .chevron { rotate: 90deg; }
+  .r-body { padding-bottom: 8px; overflow: hidden; }
+  .r-block { padding: 6px 0; border-top: 1px solid var(--border); }
+  .r-rows { display: grid; grid-template-columns: 46px minmax(0, 1fr); font: 12.5px/20px var(--mono); user-select: text; }
+  .r-body[data-wide] .r-rows { grid-template-columns: 46px minmax(0, 1fr) 46px minmax(0, 1fr); }
+  .r-num { font-style: normal; text-align: right; padding-right: 12px; color: var(--muted); opacity: 0.75; user-select: none; }
+  .r-rows code { font: inherit; white-space: pre-wrap; overflow-wrap: anywhere; min-height: 20px; padding: 0 10px; tab-size: 4; color: var(--text); }
+  .r-rows [data-kind='old'] { background: color-mix(in srgb, var(--c-red) 15%, transparent); }
+  .r-rows [data-kind='new'] { background: color-mix(in srgb, var(--c-green) 15%, transparent); }
+  .r-num[data-kind='old'] { box-shadow: inset 3px 0 var(--c-red); }
+  .r-num[data-kind='new'] { box-shadow: inset 3px 0 var(--c-green); }
+  .r-none { background: repeating-linear-gradient(-45deg, color-mix(in srgb, var(--muted) 14%, transparent) 0 1px, transparent 1px 7px); }
+  .r-actions { display: flex; justify-content: flex-end; gap: 6px; padding: 5px 10px; }
+  .r-actions button { display: flex; align-items: center; gap: 5px; padding: 4px 10px; font-size: 12px; color: var(--muted); border-radius: 7px; box-shadow: 0 0 0 1px var(--edge); }
+  .r-actions button:hover:not(:disabled) { color: var(--text); background: var(--hover); }
+  .r-more { display: block; margin: 6px auto; padding: 5px 12px; font-size: 12px; color: var(--accent); }
+  .r-more:hover { background: var(--hover); }
+
   .banner { background: color-mix(in srgb, var(--c-red) 14%, var(--bg)); padding: 7px 16px; font-size: 12px; }
   .editor-stack { flex: 1; min-height: 0; position: relative; overflow: hidden; }
   /* Escondido fora da área, mas com tamanho real: o Monaco precisa dele para rolar até a linha certa. */
@@ -518,6 +555,22 @@ body {
 /* A letra recém-digitada acende e esfria até a cor dela. */
 .monaco-editor .typed { animation: typed 0.42s ease-out; }
 .monaco-editor .landed { animation: landed 0.7s ease-out; }
+/* Marcas do Git: faixa ao lado do número da linha. */
+.monaco-editor .git-mark { cursor: pointer; width: 10px !important; margin-left: 2px; }
+.monaco-editor .git-mark::before { content: ''; position: absolute; left: 0; top: 0; bottom: 0; width: 3px; transition: width 0.12s; }
+.monaco-editor .git-mark:hover::before { width: 6px; }
+.monaco-editor .git-added::before { background: var(--c-green); }
+.monaco-editor .git-modified::before { background: var(--c-blue); }
+/* Linhas apagadas: uma seta na divisa onde elas estavam. */
+.monaco-editor .git-deleted::before { top: auto; bottom: -5px; width: 7px; height: 10px; background: var(--c-red); clip-path: polygon(0 0, 100% 50%, 0 100%); z-index: 1; }
+.monaco-editor .git-deleted:hover::before { width: 10px; }
+.monaco-editor .git-deleted.git-top::before { bottom: auto; top: -5px; }
+.git-peek { z-index: 5; box-sizing: border-box; display: flex; flex-direction: column; overflow: hidden; background: var(--raised); border-block: 1px solid var(--border); box-shadow: inset 3px 0 var(--c-red); color: var(--text); font-family: 'Geist Variable', sans-serif; }
+.git-peek header { display: flex; align-items: center; gap: 4px; height: 32px; flex: none; padding: 0 10px 0 16px; font-size: 12px; }
+.git-peek header span { flex: 1; padding-left: 6px; color: var(--muted); }
+.git-peek button { border: 0; background: none; color: var(--accent); font: inherit; padding: 4px 9px; border-radius: 6px; cursor: pointer; }
+.git-peek button:hover { background: var(--hover); }
+.git-peek pre { flex: 1; min-height: 0; margin: 0; padding: 2px 16px 8px 3px; overflow: auto; background: color-mix(in srgb, var(--c-red) 9%, transparent); user-select: text; }
 /* Ao trocar de arquivo, as linhas entram em cascata. */
 .code-host[data-entering] .view-line { animation: line-in 0.24s var(--out) backwards; animation-delay: calc(min(sibling-index(), 45) * 4ms); }
 .monaco-editor .suggest-widget, .monaco-editor .suggest-details { border-radius: 10px; overflow: hidden; box-shadow: var(--shadow) !important; }

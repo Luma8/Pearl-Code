@@ -2,6 +2,7 @@ import { flushSync } from 'react-dom'
 import type { Encoding, FileContent, GitChange } from '../../shared/types'
 import { pathOf, releaseReference } from './models'
 import { languageName, languageOf, monaco } from './monaco'
+import { attachMarks } from './review/marks'
 import { activeIdOf, animated, basename, call, canonical, get, isInside, notify, set, useStore, type Group, type Tab } from './store'
 
 interface Doc {
@@ -123,6 +124,7 @@ export function mountPane(group: number, container: HTMLElement, diffContainer: 
   code.onDidChangeModelOptions(updateDocInfo)
   code.onDidFocusEditorWidget(() => focusGroup(group))
   lightTyping(code)
+  attachMarks(code)
 
   panes.set(group, { code, diff, shown: null })
   const current = get().groups.find((g) => g.id === group)
@@ -620,11 +622,23 @@ export async function openBeside(path: string, at: { line: number; col: number }
   await openFile(path, { at, side: target ? undefined : 'left', preview: !get().tabs.some((t) => t.id === path) })
 }
 
-/** Texto de um arquivo aberto, com o que ainda não foi salvo. */
-export const openText = (path: string): string | undefined => {
-  const doc = docs.get(path)
-  return doc && !doc.original ? doc.model.getValue() : undefined
+/** Mostra a revisão das mudanças, uma só para a janela. */
+export function openReview(): void {
+  const id = 'review'
+  const shown = get().groups.find((g) => g.tabs.includes(id))
+  if (shown) return activate(id, shown.id)
+  set((s) => ({ tabs: [...s.tabs, { id, kind: 'review', path: null, name: 'Mudanças', dirty: false }] }))
+  openHere(id, false)
+  focusEditor()
 }
+
+export const openModel = (id: string): monaco.editor.ITextModel | undefined => {
+  const doc = docs.get(id)
+  return doc && !doc.original ? doc.model : undefined
+}
+
+/** Texto de um arquivo aberto, com o que ainda não foi salvo. */
+export const openText = (path: string): string | undefined => openModel(path)?.getValue()
 
 /** Como "Ir para definição", mas sem perder de vista o lugar atual. */
 export function definitionAside(): void {

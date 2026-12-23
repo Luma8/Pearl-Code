@@ -345,6 +345,8 @@ const handlers: Handlers = {
   'git:discard': (s, changes) => git.discard(needRoot(s), changes, (path) => shell.trashItem(path)),
   'git:commit': (s, message) => git.commit(needRoot(s), message),
   'git:show': async (s, rel, staged) => decode(await git.show(needRoot(s), rel, staged))?.text ?? '(arquivo binário)',
+  'git:base': (s, rel) => git.base(needRoot(s), rel),
+  'git:stageText': (s, rel, text, expected) => git.stageText(needRoot(s), rel, text, expected),
   'git:branches': (s) => git.branches(needRoot(s)),
   'git:checkout': (s, branch, create) => git.checkout(needRoot(s), branch, create),
   'git:push': (s) => git.push(needRoot(s)),

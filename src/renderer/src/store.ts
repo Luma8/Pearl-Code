@@ -36,7 +36,7 @@ export async function call<K extends keyof Requests>(
 
 export interface Tab {
   id: string
-  kind: 'text' | 'image' | 'binary' | 'diff' | 'screen'
+  kind: 'text' | 'image' | 'binary' | 'diff' | 'screen' | 'review'
   path: string | null
   name: string
   dirty: boolean
